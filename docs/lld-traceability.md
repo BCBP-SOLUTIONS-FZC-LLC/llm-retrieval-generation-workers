@@ -1,6 +1,6 @@
 # LLD to code traceability
 
-LLD rev 0.14 (HLD v0.31; engine 1.1.0 adopted, see ADR-0003) (`docs/lld/llm-lld-workers-service.md`). Paths are under `generation/src/llm_workers_generation/`
+LLD rev 0.15 (HLD v0.31; engine 1.1.0 adopted, see ADR-0003) (`docs/lld/llm-lld-workers-service.md`). Paths are under `generation/src/llm_workers_generation/`
 (code) and `generation/tests/` (tests). Status: **B** built and tested here, **P** partial, **E** owned by the engine or
 the API service (not verifiable here), **N** not built.
 
@@ -161,9 +161,9 @@ pollers, it does not stop them). WO-3 N (decided not built, WOQ-16; **closed by 
 | 17.1 to 17.3 | image, Helm, scaling, placement | B (the chart was rendered and linted with `helm` v4.3.2 on 2026-11-27: `helm lint` and `helm template` for dev, staging and prod values, 20 objects each, no error; never applied to a cluster, no schema validation. autoscaling is off by default and the chart refuses to render it on without `kedaTemporalScaler`; per-environment `values-dev|staging|prod.yaml` exist; `make chart-check` also validates the manifests with kubeconform (the KEDA and Prometheus Operator CRDs are skipped); the NetworkPolicy is allow-all until `networkPolicy.egress` is set (PL-3). Image not built; network policy egress open until PL-3) |
 | 17.4, 17.5 | rollout, rollback | P: config only, no runbook |
 | 17.6 | DR drill | N |
-| 17.7 | pipeline | P: `ci.yml` written, never run |
-| 18.1 | unit, workflow, replay, architecture, contract | B; 97% coverage (234 passed, 1 skipped, `make ci`, 2026-11-30) |
-| 18.1 | integration on real Postgres | **P**: `make real-engine-test` runs the workers' adapter and activities against the real engine 1.1.0 on throwaway Postgres 18, an S3 emulator (floci) and Valkey (Docker, not in `make ci`); Tender is a stub; no Temporal. End to end through Temporal on real Postgres and load: N |
+| 17.7 | pipeline | B: `ci.yml` runs on every pull request (quality, tests with the coverage gate, real engine, image build, smoke, Trivy); green on PRs #2 and #3. The deploy gate and image publishing are planned (VERSIONING.md) |
+| 18.1 | unit, workflow, replay, architecture, contract | B; 99% coverage (259 passed, 1 skipped, `make ci`, 2026-11-30) |
+| 18.1 | integration on real Postgres | **P**: `make real-engine-test` runs the workers' adapter and activities against the real engine 1.1.0 on throwaway Postgres 18, an S3 emulator (floci) and Valkey (Docker, not in `make ci`); Tender and IAM are stubs. **Through Temporal on a dev server, two runs of `GenerationWorkflow` on the real engine and real Postgres** (`real_engine/test_workflow_on_the_real_engine.py`): a principal with no membership ends `scope_revoked`; a frozen tenant (row `suspended`/`tenant_suspended`, then an empty scope) pauses the run, keeps the reason, and a resume ends it `scope_revoked`. A document that completes needs retrieval (Qdrant seeded as the engine's index writes it) and the Model Gateway, so it is N, as is load |
 | 18.7 | failure injection | P: the cases that fit the fake (quota per phase, Gateway outage, residency, scope, purge, cancel in stage 2, lost signals, breaker); a worker dying mid-section and being replaced (`workflow/test_resilience_and_load.py`, test server, fake engine), a stage and a terminal write failing and recovering, and many documents at once are B; DB read-only, S3 and Temporal restarts, and kill-a-worker on a real cluster are N |
 | 18.8 | security tests | P: canary, codec; two-tenant isolation B for the section read on real Postgres (`real_engine/test_6_...`), N elsewhere |
 | 19 | slices 1 to 6 | logic built; slices 7 and 8 partial |
@@ -171,7 +171,7 @@ pollers, it does not stop them). WO-3 N (decided not built, WOQ-16; **closed by 
 ## Gaps, in the order I would close them (2026-11-30)
 Goal set by the owner: the service is 100% built before infrastructure exists. What can be built without a cluster is listed first.
 1. **Needs the engine's next tag (not cut; the engine side sends the name):** map the five IAM errors and `ProfileVersionNotFound`, the `TenantAccessSuspended` retry with backoff bounded past about 10 minutes, the profile transport, `domain` and `profile_version`, update `engine_api_v1.json`, flip the real-engine test. Engine gap 6 (metrics identity, `engine-v1.2.0`, cut locally on the engine side, not yet pushed): then `enable_metrics=True` and a re-pin.
-2. **Buildable here now:** the 5 missing metrics that do not need a sweep, the remaining alert rules, SLO definitions, a codec server, `GenerationWorkflow` continue-as-new with carried signals (WW-2), the engine-bump PR job, and an end-to-end run through Temporal on the real engine (Docker; needs the owner's go).
+2. **Buildable here now (after the end-to-end and continue-as-new work):** a codec server (needs the access-control decision), SLO documents (uncalibrated), the engine-bump PR job. A completed document through Temporal on the real engine needs Qdrant seeded as the engine's index writes it and a Model Gateway stub; not buildable here without guessing those contracts.
 3. **The API's (not built there):** freeze consumer, zombie sweep, regeneration-start recovery, plan refusal (WQ-7, H-9).
 4. **Needs infrastructure:** cluster apply, Worker Versioning (PL-6), network policy labels (PL-3), Istio sidecar, DR drill, load test at scale, `ci.yml` first run, image publishing.
 5. **Decisions:** LLM-9 (prompt layer 3), what happens after the 10-minute bound.

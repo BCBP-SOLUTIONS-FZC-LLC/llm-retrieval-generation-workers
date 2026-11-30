@@ -131,6 +131,62 @@ async def test_invalid_request_is_rejected_by_the_validator() -> None:
         await handle.terminate()
 
 
+async def test_a_release_with_no_request_id_is_rejected_by_the_validator() -> None:
+    import pytest
+    from temporalio.client import WorkflowUpdateFailedError
+
+    async with stack() as s:
+        handle, acquire = await _slots(s, "t5")
+        await acquire("ok")
+        with pytest.raises(WorkflowUpdateFailedError):
+            await handle.execute_update(TenantSlots.release, SlotRequest(""))
+        await handle.terminate()
+
+
+async def _extract(s, **over):  # noqa: ANN001, ANN202
+    from fake_engine import make_input
+
+    h = await s.client.start_workflow(
+        "ExtractionWorkflow",
+        make_input(kind="extraction", outline_gate=False, **over),
+        id=str(uuid4()),
+        task_queue="llm-extraction",
+    )
+    return h
+
+
+async def test_extraction_of_a_gone_run_ends_quietly() -> None:
+    async with stack(FakeDb(gone=True), queue="llm-extraction") as s:
+        assert (await (await _extract(s)).result())["status"] == "gone"
+
+
+async def test_extraction_that_finds_the_run_gone_mid_step_ends_quietly() -> None:
+    db = FakeDb(behaviors={"extract": ["gone"]})
+    async with stack(db, queue="llm-extraction") as s:
+        assert (await (await _extract(s)).result())["status"] == "gone"
+
+
+async def test_extraction_refused_as_terminal_by_a_live_row_is_an_internal_failure() -> None:
+    db = FakeDb(behaviors={"extract": ["terminal"]})
+    async with stack(db, queue="llm-extraction") as s:
+        result = await (await _extract(s)).result()
+        assert result["status"] == "failed" and result["failure_reason"] == "internal"
+
+
+async def test_extraction_restarted_while_suspended_waits_for_the_resume() -> None:
+    from datetime import UTC, datetime
+
+    db = FakeDb(status="suspended", failure_reason="quota_exhausted")
+    db.suspended_at = datetime.now(UTC).isoformat()
+    async with stack(db, queue="llm-extraction") as s:
+        h = await _extract(s)
+        async with asyncio.timeout(30):
+            while db.count("run_state") < 2:  # the start read, then the wait loop's first read
+                await asyncio.sleep(0.05)
+        await s.resume(h)
+        assert (await h.result())["status"] == "complete"
+
+
 async def test_per_tenant_bound_holds_across_documents() -> None:
     db = FakeDb(call_delay=0.05, skeleton=[(str(i), "scope", False) for i in range(8)])
     async with stack(db) as s:
