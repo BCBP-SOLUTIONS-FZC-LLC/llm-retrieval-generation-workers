@@ -113,12 +113,17 @@ class RunStateResult:
 
 @dataclass(frozen=True, slots=True)
 class ScopeCheck:
-    """``check_scope``: counts only. ``ScopeRevoked`` is an ``ApplicationError``."""
+    """``check_scope``: counts only.
+
+    ``ScopeRevoked`` is an ``ApplicationError`` unless the API paused the run for a freeze.
+    """
 
     collections: int = 0
     narrowed: bool = False
     skipped_terminal: bool = False
     gone: bool = False
+    quota_suspended: bool = False
+    """The API paused the run for a tenant freeze (a suspension, like a quota refusal)."""
 
 
 @dataclass(frozen=True, slots=True)

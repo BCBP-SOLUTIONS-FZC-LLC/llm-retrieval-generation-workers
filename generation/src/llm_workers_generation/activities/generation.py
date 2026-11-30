@@ -74,6 +74,7 @@ class GenerationActivities:
         gone: R,
         terminal: R,
         quota: R | None = None,
+        pausable: bool = False,
         beat: tuple[str | int, ...] | None = None,
     ) -> R:
         return await run_activity(
@@ -85,6 +86,7 @@ class GenerationActivities:
             gone=gone,
             terminal=terminal,
             quota=quota,
+            pausable=pausable,
             beat=beat,
         )
 
@@ -119,6 +121,8 @@ class GenerationActivities:
             body,
             gone=ScopeCheck(gone=True),
             terminal=ScopeCheck(skipped_terminal=True),
+            quota=ScopeCheck(quota_suspended=True),
+            pausable=True,
         )
 
     @activity.defn(name="begin_stage")
@@ -137,6 +141,8 @@ class GenerationActivities:
 
         async def body(ctx: Ctx) -> StepResult:
             state: RunState = await self._api.run_state(ctx)  # the stage it is suspended in
+            if state.status == "suspended":  # the API paused it (a freeze): keep its reason
+                return StepResult(ok=True)
             suspended = await self._api.suspend_for_quota(ctx)
             if suspended:  # a real transition, once per suspension
                 activity_metrics().quota_suspended(state.stage or "unknown")
@@ -266,6 +272,7 @@ class GenerationActivities:
             gone=SectionOutcome(sid, "failed", skipped_terminal=True),
             terminal=SectionOutcome(sid, "failed", skipped_terminal=True),
             quota=quota,
+            pausable=True,
             beat=(sid, job.stage),
         )
         # per attempt, for returned results (a raised failure is counted in activity_failures_total)
@@ -319,6 +326,7 @@ class GenerationActivities:
             body,
             gone=_GONE,
             terminal=_TERMINAL,
+            pausable=True,
             quota=_QUOTA_STEP,
             beat=("facts",),
         )
@@ -362,6 +370,7 @@ class GenerationActivities:
             body,
             gone=CoherenceStep(gone=True),
             terminal=CoherenceStep(skipped_terminal=True),
+            pausable=True,
             quota=CoherenceStep(quota_suspended=True),
             beat=("coherence",),
         )

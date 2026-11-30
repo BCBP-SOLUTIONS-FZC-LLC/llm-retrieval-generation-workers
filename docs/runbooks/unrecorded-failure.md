@@ -5,6 +5,6 @@
 **Check and do.**
 1. The cause is almost always the database (see `database-outage.md`): `fail_run` or `complete_run` could not write.
 2. Read the run's row through the API: it is not terminal, and no `GenerationFailed` or `GenerationCompleted` event was written.
-3. Once the database is healthy, restart the run with the API's restart route (W-8). It continues from the row.
+3. Once the database is healthy, restart the run by hand with the API's restart route (W-8): `POST /api/v1/operator/generations/{id}/rematerialise`, which needs the `platform_operator` role and a ticket reference. It continues from the row.
 
 **Do not.** Do not hand-edit the run's row or the outbox.

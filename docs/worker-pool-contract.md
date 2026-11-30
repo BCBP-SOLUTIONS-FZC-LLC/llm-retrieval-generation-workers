@@ -31,7 +31,7 @@ outline_gate    bool (a pack may force true)
 origin          "original" | "regeneration"
 base_version_id (regeneration) , instruction (A-5: the reviewer's own words, <= 2000 chars; stored only, sent as instruction_ref)
 schema_ref, trigger_document_version_id   (W-6 only)
-recipients[ {kind, id} ]                  // echoed on every event of the run (LD-83, provisional)
+recipients[ {kind, id} ]                  // echoed on every event of the run (LD-83, provisional). On a restricted Tender only users (kind user) who hold a grant are named, never a department (Tender, 27 November 2026)
 ```
 
 There are **no departments and no roles** in it (ASYNC-11). The workflow and its activities must re-read both from IAM

@@ -108,6 +108,9 @@ class GenerationWorkflow(RunWorkflowBase):
         self._revise_to = version
         self._revision = tuple((str(s["ref"]), str(s["type"])) for s in payload.get("sections", ()))
 
+    def _pending(self) -> bool:
+        return self._revision is not None or self._approved > -1
+
     # -- run ----------------------------------------------------------------------------------
     @workflow.run
     async def run(self, raw: dict[str, Any]) -> RunResult:
@@ -208,6 +211,7 @@ class GenerationWorkflow(RunWorkflowBase):
             if left is not None:
                 interval = min(interval, max(left, 0.0))
             signalled = False
+            self._continue_if_suggested()
             if left is None or left > 0:
                 signalled = await self._sleep_until(
                     lambda: self._cancelled or self._approved >= acted or self._revise_to > acted,
@@ -292,6 +296,8 @@ class GenerationWorkflow(RunWorkflowBase):
     async def _check_scope(self) -> None:
         res = await self._call("check_scope", RunRequest(self._raw), ScopeCheck, READ)
         await self._require(res.gone, res.skipped_terminal)
+        if res.quota_suspended:  # the API paused the run for a tenant freeze (H-4)
+            raise Quota("stage1")
 
     def _is_regen(self, _state: RunState) -> bool:
         regenerating: bool = GenerationWorkflowInput.from_dict(self._raw).is_regeneration

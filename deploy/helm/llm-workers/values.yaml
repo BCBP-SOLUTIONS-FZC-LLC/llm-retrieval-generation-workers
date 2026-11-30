@@ -68,4 +68,4 @@ networkPolicy:
   # its services (PL-3). Set these in each environment's values to narrow them (standard NetworkPolicy rules).
   egress: []
   ingressFrom: []
-  egressTo: [temporal, pgbouncer, valkey, qdrant, s3, gateway, iam, tender, llm-context]
+  egressTo: [temporal, pgbouncer, valkey, qdrant, s3, gateway, iam-org-membership, iam-tender-acl, iam-user-profile, domain-profile-service]
