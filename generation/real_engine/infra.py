@@ -100,6 +100,48 @@ class TenderStub:
         self._server.shutdown()
 
 
+class IamStub:
+    """IAM's membership read (I-8): ``GET /api/v1/internal/users/<id>/memberships``.
+
+    The engine's identity re-read is the one IAM call on the path these tests reach. A principal with
+    no entry is a ``404``: no active membership in the tenant, which scope resolution finds empty.
+    """
+
+    def __init__(self) -> None:
+        self.members: dict[str, dict[str, Any]] = {}
+        self.requests: list[str] = []
+        self.hold: threading.Event | None = None
+        """When set, a request waits for it: a test changes the database between the call and the answer."""
+        owner = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802
+                owner.requests.append(self.path)
+                if owner.hold is not None:
+                    owner.hold.wait(60)
+                user = self.path.split("/users/", 1)[-1].split("/", 1)[0]
+                body = owner.members.get(user)
+                payload = json.dumps(body or {"error": "member_not_found"}).encode()
+                self.send_response(200 if body else 404)
+                self.send_header("content-type", "application/json")
+                self.send_header("content-length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+            def log_message(self, *args: Any) -> None:
+                return None
+
+        self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self._server.serve_forever, daemon=True).start()
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self._server.server_address[1]}"
+
+    def close(self) -> None:
+        self._server.shutdown()
+
+
 def pack_document(capability: str) -> dict[str, Any]:
     """A minimal Domain Profile carrying the two assumed pack keys (``outline_skeletons``, ``fact_keys``)."""
     section = {
