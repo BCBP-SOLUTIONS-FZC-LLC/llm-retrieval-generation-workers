@@ -53,7 +53,7 @@ The team that runs the Temporal cluster and the database and cloud roles.
 
 | # | Question | Why we ask | Our default | Blocks | Status |
 |---|---|---|---|---|---|
-| C-1 | The Workflow team chooses a dedicated queue from the Entitlements `dedicated_workflow_queue` grant and the plan in `TenantStateChanged`, and says admitting the LLM namespace to the Entitlements read is a Commercial item. Will you admit it, and is the plan the field we should read? | Queue choice must agree with what the tenant bought | Plan from the identity (`x-plan`) only | Slice 0 | waiting |
+| C-1 | The Workflow team chooses a dedicated queue from the Entitlements `dedicated_workflow_queue` grant and the plan in `TenantStateChanged`, and says admitting the LLM namespace to the Entitlements read is a Commercial item. Will you admit it, and is the plan the field we should read? | Queue choice must agree with what the tenant bought | Plan from the identity (`x-plan`) only | Slice 0 | **answered through the engine side (30 Nov 2026, Entitlements' reply, API LLD rev 2.159): the API picks the dedicated queue and stores the boolean run-input key `dedicated_queue`; only the API reads it, on a restart. Nothing to build or re-pin here; `task_queue_for` and `tier_for` are test-only, kept as the reference for WQ-1, WQ-2 and WQ-6; the engine keeps reading the plan for the identity re-read and the Gateway `x-plan`. Closing pending confirmation that Commercial has nothing left** |
 
 ### 4. TL
 

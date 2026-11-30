@@ -590,7 +590,9 @@ class FakeEngineApi:
             raise ResidencyRefused
         if action == "inference":
             raise InferenceUnavailable
-        if d.terminal:
+        if action == "gone":
+            raise RunGone
+        if action == "terminal" or d.terminal:
             raise RunTerminal
         d.status = "complete"
         return ExtractionResult(d.extraction_result, str(uuid4()), "TIER_2")

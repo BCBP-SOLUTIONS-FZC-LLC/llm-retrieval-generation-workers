@@ -3,7 +3,7 @@
 Worker Pool of the LLM subsystem: durable Temporal workflows for long-form document generation and
 extraction, with LangGraph section graphs, quota-aware pause and resume, and tenant-scoped retrieval.
 
-* **Design:** [`docs/lld/llm-lld-workers-service.md`](docs/lld/llm-lld-workers-service.md) (rev 0.14). **This file is the source of truth for the Worker Pool design; changes to it are made here, in this repository.** The sibling LLD (`llm-retrieval-generation`, rev 2.144) is cited by section number, not copied
+* **Design:** [`docs/lld/llm-lld-workers-service.md`](docs/lld/llm-lld-workers-service.md) (rev 0.15). **This file is the source of truth for the Worker Pool design; changes to it are made here, in this repository.** The sibling LLD (`llm-retrieval-generation`, rev 2.144) is cited by section number, not copied
 * **Decisions and deviations:** [`docs/adr/`](docs/adr/) (read ADR-0003 and ADR-0006 first)
 * **Module map:** [`docs/module-map.md`](docs/module-map.md)
 * **Contract with the API service:** [`docs/worker-pool-contract.md`](docs/worker-pool-contract.md)

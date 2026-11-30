@@ -5,6 +5,10 @@ every start, restart and resume path (WQ-3). Strict wins over plan, enterprise n
 standard (WP-10). ``ENTERPRISE_PLANS`` mirrors the engine's constant (WQ-1); a contract test
 compares the two where the engine is installed.
 
+Not called at run time here: the API chooses the queue and stores the dedicated-queue choice in
+the run input (``dedicated_queue``); activities and children follow the queue the run is on. Kept,
+with its tests, as the reference for WQ-1, WQ-2 and WQ-6.
+
 Replay safety: pure. Security: a strict run can never land on a shared queue (WQ-2).
 """
 

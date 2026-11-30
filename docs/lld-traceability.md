@@ -1,6 +1,6 @@
 # LLD to code traceability
 
-LLD rev 0.14 (HLD v0.31; engine 1.1.0 adopted, see ADR-0003) (`docs/lld/llm-lld-workers-service.md`). Paths are under `generation/src/llm_workers_generation/`
+LLD rev 0.15 (HLD v0.31; engine 1.1.0 adopted, see ADR-0003) (`docs/lld/llm-lld-workers-service.md`). Paths are under `generation/src/llm_workers_generation/`
 (code) and `generation/tests/` (tests). Status: **B** built and tested here, **P** partial, **E** owned by the engine or
 the API service (not verifiable here), **N** not built.
 
@@ -162,7 +162,7 @@ pollers, it does not stop them). WO-3 N (decided not built, WOQ-16; **closed by 
 | 17.4, 17.5 | rollout, rollback | P: config only, no runbook |
 | 17.6 | DR drill | N |
 | 17.7 | pipeline | P: `ci.yml` written, never run |
-| 18.1 | unit, workflow, replay, architecture, contract | B; 97% coverage (234 passed, 1 skipped, `make ci`, 2026-11-30) |
+| 18.1 | unit, workflow, replay, architecture, contract | B; 99% coverage (259 passed, 1 skipped, `make ci`, 2026-11-30) |
 | 18.1 | integration on real Postgres | **P**: `make real-engine-test` runs the workers' adapter and activities against the real engine 1.1.0 on throwaway Postgres 18, an S3 emulator (floci) and Valkey (Docker, not in `make ci`); Tender is a stub; no Temporal. End to end through Temporal on real Postgres and load: N |
 | 18.7 | failure injection | P: the cases that fit the fake (quota per phase, Gateway outage, residency, scope, purge, cancel in stage 2, lost signals, breaker); a worker dying mid-section and being replaced (`workflow/test_resilience_and_load.py`, test server, fake engine), a stage and a terminal write failing and recovering, and many documents at once are B; DB read-only, S3 and Temporal restarts, and kill-a-worker on a real cluster are N |
 | 18.8 | security tests | P: canary, codec; two-tenant isolation B for the section read on real Postgres (`real_engine/test_6_...`), N elsewhere |
