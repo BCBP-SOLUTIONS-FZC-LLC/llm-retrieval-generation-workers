@@ -222,7 +222,14 @@ async def test_4_another_artefacts_section_is_run_gone(stack: Stack) -> None:
 async def test_4_an_unreachable_store_is_content_unavailable_and_the_activity_ends_internal(
     stack: Stack,
 ) -> None:
-    """The store is the engine's own S3 class pointed at a closed port (the Postgres is real)."""
+    """The store is the engine's own S3 class pointed at a closed port (the Postgres is real).
+
+    CAVEAT: the direct ``section_text`` half proves the store failure. The ``capture_facts`` half
+    passes for a weaker reason: the activity re-resolves scope first, and IAM is unreachable in this
+    shared stack, so it ends ``Internal`` before the store is read. (With a member IAM answered
+    and no collections it ends ``ScopeRevoked``.) A test of the activity half needs a scope that
+    resolves: a member and seeded collections, the same seeding a completing document needs.
+    """
     tenant = uuid4()
     winput, _, _, sid = await written_section(stack, tenant)
     dead = S3ArtefactContentStore(BUCKET, region=REGION, endpoint_url="http://127.0.0.1:1")
