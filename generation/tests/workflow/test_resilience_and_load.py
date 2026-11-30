@@ -114,7 +114,9 @@ async def test_many_documents_at_once_keep_the_bounds_and_free_the_slots(monkeyp
     monkeypatch.setattr(tuning, "ACQUIRE_POLL_SECONDS", 1)
     monkeypatch.setattr(tuning, "ACQUIRE_BACKOFF_MAX_SECONDS", 1)
     sections = [(str(i), "scope", False) for i in range(1, 9)]
-    db = FakeDb(call_delay=0.05, skeleton=[("0", "intro", True), *sections])
+    db = FakeDb(
+        call_delay=0.3, skeleton=[("0", "intro", True), *sections]
+    )  # a slow runner still overlaps
     async with local_stack(db) as s:
         documents = 6
         handles = [(await s.start(outline_gate=False))[0] for _ in range(documents)]
