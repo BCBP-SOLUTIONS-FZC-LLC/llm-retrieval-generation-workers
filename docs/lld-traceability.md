@@ -1,6 +1,6 @@
 # LLD to code traceability
 
-LLD rev 0.11 (HLD v0.31; engine 1.1.0 adopted, see ADR-0003) (`docs/lld/llm-lld-workers-service.md`). Paths are under `generation/src/llm_workers_generation/`
+LLD rev 0.14 (HLD v0.31; engine 1.1.0 adopted, see ADR-0003) (`docs/lld/llm-lld-workers-service.md`). Paths are under `generation/src/llm_workers_generation/`
 (code) and `generation/tests/` (tests). Status: **B** built and tested here, **P** partial, **E** owned by the engine or
 the API service (not verifiable here), **N** not built.
 
@@ -8,9 +8,9 @@ the API service (not verifiable here), **N** not built.
 
 | | Rules | B | P | E | N |
 |---|---|---|---|---|---|
-| Invariants WD to WO (§22.1) | 99 | 68 | 13 | 13 | 5 |
+| Invariants WD to WO (§22.1) | 99 | 69 | 12 | 13 | 5 |
 
-Of the **86 rules this repository owns** (99 minus 13 engine-owned): **68 built and tested (79%)**, **13 partial**,
+Of the **86 rules this repository owns** (99 minus 13 engine-owned): **69 built and tested (80%)**, **12 partial**,
 **5 not built**. Rules are the code-shaped part of the LLD. The operational sections (alerts, SLOs, runbooks, DR
 drill, load test, end-to-end, real-database tests) are mostly **not** built; see "Sections without rule ids".
 Engine: 1.1.0 is adopted (ADR-0003 gaps 1 to 5 closed); gap 6 (the engine's metrics identity, engine 1.2.0) is open.
@@ -28,7 +28,7 @@ Engine: 1.1.0 is adopted (ADR-0003 gaps 1 to 5 closed); gap 6 (the engine's metr
 | WD-6 nothing logs or labels content | B | `observability/metrics.py` label allow-list | `unit/test_metrics.py`, `security/` |
 | WD-7 activity and workflow imports confined | B | | `::wd7` |
 
-### WB engine boundary (§4.5): 5 B, 2 P, 1 E, 1 N
+### WB engine boundary (§4.5): 6 B, 1 P, 1 E, 1 N
 | ID | St | Where | Test |
 |---|---|---|---|
 | WB-1 | B | `activities/engine_api.py` | `test_architecture::wb1` |
@@ -39,7 +39,7 @@ Engine: 1.1.0 is adopted (ADR-0003 gaps 1 to 5 closed); gap 6 (the engine's metr
 | WB-6 never write a terminal run | B | `activities/_guard.py` | `unit/test_guard_and_activities.py`, `workflow/test_generation_flow.py::cancel_during_stage2` |
 | WB-7 engine has no temporalio | B | | `::wd4` |
 | WB-8 writes idempotent | P (skip logic here; the writes are the engine's) | `activities/generation.py::write_section` | `::idempotent...` against the fake only |
-| WB-9 every engine write as `rag_activity` on a real DB | N | needs Postgres | |
+| WB-9 every engine write as `rag_activity` on a real DB | N | **Owner: needs infrastructure** (a real Postgres run of every write; `make real-engine-test` covers the section read and the run writes). Not buildable without a database in CI | |
 
 ### WQ queues (§5.3): 6 B, 2 P
 | ID | St | Where | Test |
@@ -49,7 +49,7 @@ Engine: 1.1.0 is adopted (ADR-0003 gaps 1 to 5 closed); gap 6 (the engine's metr
 | WQ-4 children on the parent's queue | B | `workflows/generation_workflow.py::_fan_out` | `workflow/` |
 | WQ-5 six queues | B | `queues.py` | `test_queues.py` |
 | WQ-6 plan read once from input | B | `queues.py::tier_for` | `test_queues.py` |
-| WQ-7 refuse missing or unknown plan | P (hook only; refusal owed with IA-4) | `queues.py::PlanValidator` | `test_queues.py` |
+| WQ-7 refuse missing or unknown plan | P (hook only; IA-4 closed: `starter`, `pro`, `enterprise`; the refusal is owed in the API service) | `queues.py::PlanValidator` | `test_queues.py` |
 | WQ-8 one strict queue per kind | B | `queues.py` | `test_queues.py` |
 
 ### WDT determinism (§5.4): 5 B
@@ -66,7 +66,7 @@ non-determinism that must fail). Code: `workflows/*` (workflow time only, every 
 | WV-5 one Worker Deployment per queue | P (configured; not run against a versioning server) | `versioning/deployment.py`, `worker.py` | `unit/test_patches.py` |
 | WV-6 pinned vs auto-upgrade | B | `@workflow.defn(versioning_behavior=)` | `unit/test_patches.py` |
 
-### WA activities and graph (§5.6, §7): 16 B, 2 P, 1 N
+### WA activities and graph (§5.6, §7): 17 B, 1 P, 1 N
 | ID | St | Where / test |
 |---|---|---|
 | WA-1 scope first | B: `_guard.run_activity` opens `run_scope`; on real Postgres as a non-superuser, no tenant bound returns zero rows and another tenant's section is `RunGone` | `real_engine/test_adapter_on_the_real_engine.py::test_6_...` (`make real-engine-test`, Docker) |
@@ -81,7 +81,7 @@ non-determinism that must fail). Code: `workflows/*` (workflow time only, every 
 | WA-10 a death re-runs the activity | B: no resumable checkpoint exists |
 | WA-11 checkpoint holds no text | B: `unit/test_graph.py` |
 | WA-12 retry ceiling of two | B: `test_graph.py`, `workflow/::weak_verification...` |
-| WA-13 sweep checkpoints | N: engine/API sweep |
+| WA-13 sweep checkpoints | N: **owner: the engine and the API** (the sweep is theirs; nothing to build here) |
 | WA-15 clean rollback on cancel | B: `CancelledError` passes through `_guard` (the rollback is the engine's) |
 | WA-17 quota is a result everywhere | B: `::quota_is_a_result_in_every_model_calling_activity`, `workflow/` quota tests |
 | WA-18 no LangGraph checkpointer | B: `test_graph.py`, `test_architecture` |
@@ -94,18 +94,18 @@ cancel (WG-3, in `cancel_during_stage2`), lost cancel (WG-4), lost approve and r
 re-armed from the row (WG-8), resume ignored when not suspended (WG-6). WG-5 (buffered signals) holds because
 handlers only record; no dedicated test.
 
-### WW waits, bounds, policies (§6, §8.5): 4 B, 1 P
+### WW waits, bounds, policies (§6, §8.5): 5 B
 | ID | St | Note |
 |---|---|---|
 | WW-1 one reconcile loop | B | `_common._wait_suspended`, `_gate` |
-| WW-2 timer loop, continue-as-new only when suggested | P | timer loop built. `TenantSlots` continues as new (no test forces it). `GenerationWorkflow` does **not** continue as new and does not carry buffered signals |
+| WW-2 timer loop, continue-as-new only when suggested | B | timer loop built. `TenantSlots` continues as new (no test forces it). `GenerationWorkflow` continues as new at its two wait points (the gate loop and `_wait_suspended`) when Temporal suggests it, never in a fan-out, with nothing carried but the input: the row is the truth and the restart check rebuilds the state (`_common._continue_if_suggested`; `workflow/test_continue_as_new.py`). The 30-day gate wait reaches the suggestion in the test server. The run deadline restarts with each continuation |
 | WW-3 run deadline | B | `workflow/test_failure_paths.py` (not durable across restarts, as the LLD says) |
 | WW-4 poison breaker | B | `::poison_breaker_stops_the_run` |
 | WW-5 explicit policies | B | `generation_workflow._fan_out`, `section_workflow`; cancel test |
 
 ### WR residency (§9.2): 2 B, 1 P, 1 N
 WR-1 B (`::residency_refusal_is_terminal`). WR-2 P (strict pool only in `deploy/helm` values; no regions). WR-3 B.
-WR-4 N (the LLD marks it not built).
+WR-4 N (the LLD marks it not built; **owner: Platform and the Gateway**, regions are deploy-side).
 
 ### WT transactions (§10.2): 5 E. WEV events (§11): 6 E
 The engine owns every transaction and every event. Here only exercised through the fake (for example WEV-5, one
@@ -130,7 +130,7 @@ terminal event, in `::fail_run_is_guarded...`). Verifying them needs the real da
 
 ### WO operator (§15.7): 2 P, 2 N
 WO-1, WO-2 P (`operator/commands.py`: the listing needs registered search attributes, PL-8; the drain only reports
-pollers, it does not stop them). WO-3 N (decided not built, WOQ-16). WO-4 N (it is the API's W-8 route).
+pollers, it does not stop them). WO-3 N (decided not built, WOQ-16; **closed by decision**). WO-4 N (**owner: the API's W-8 route**; nothing to build here).
 
 ## Sections without rule ids
 
@@ -143,18 +143,18 @@ pollers, it does not stop them). WO-3 N (decided not built, WOQ-16). WO-4 N (it 
 | 6.4 | regeneration | B: workflow path built and tested; instruction refinement reads `load_section_text` (ADR-0003; a read failure is retryable and bounded) |
 | 7.2 | the 15 activities | 15 built; 3 blocked on the engine |
 | 9.1 | quota suspend and resume | B; the 30-day failure is recorded (engine 1.1.0 has `suspended -> failed`; `test_suspension_timeout_records_a_failure_from_suspended`) |
-| 9.5 | RunGone ends quietly | B; freeze pause **N** (owed, slice 7) |
+| 9.5 | RunGone ends quietly | B; freeze pause: workers' half built (`_guard._paused_for_freeze`, `test_tenant_freeze.py`, `test_pause_guard.py`), the API's consumer **N** (owed, slice 7) |
 | 10.1 | DB roles, grants | N (platform; PL-1) |
 | 12.1, 12.2 | fan-out bounds, TenantSlots | B (document and tenant bounds); the global bound is fleet-size config only |
 | 12.3 | control queue, capacities | B |
 | 12.4 | load shedding by tier | N (no controller; `load_shed_steps` is not built) |
 | 13.2 | terminal write retried 60 min, then `UnrecordedFailure` | B |
-| 13.3 | recovery (W-8, orphan restart, zombie sweep) | restart-from-row B; the sweep is the API's (N) |
+| 13.3 | recovery (W-8, orphan restart, zombie sweep) | restart-from-row B; the sweep is the API's (N, confirmed not built by the API side on 2026-11-27: an operator restarts by hand with W-8) |
 | 13.5 | graceful shutdown | B (`worker.py`, `integration/test_worker_bootstrap.py`) |
-| 15.1 | 25 metrics | **20 built and emitted**: 11 on fastapicommon (activity side), 9 on Temporal's meter (workflow side). **5 not built, with the reason** (none is declared in code): `runs_suspended`, `runs_awaiting_gate`, `tenants_waiting` (state gauges, need a sweep), `load_shed_steps` (no controller), `cost_per_document` (no price source). `tokens_per_section` became the counter `section_tokens_total` and `workflow_history_events` the counter `workflow_history_events_total` (a histogram must end `_seconds`); `outcome` became `result`. **Observability Standard applied (rev 0.7):** every metric is Tier 3 `llm_workers_*` with `domain`, `service`, `environment` set centrally on both endpoints, and the platform linter passes on the real scrape of both (`make metrics-lint`), except the SDK's `temporal_*` families, a named exception (PL-12). All 20 built metrics are seen by the linter in the real run (`make metrics-lint` drives each path). Two scrape endpoints per pod (8080, 9464); the chart's PodMonitor for both is off by default (ADR-0006) |
+| 15.1 | 25 metrics | **20 built and emitted**: 11 on fastapicommon (activity side), 9 on Temporal's meter (workflow side). One more gauge outside the 25, `client_certificate_expiry_seconds` (only where a client certificate is configured; read from the file at each scrape; seen by the linter in `test_metrics_lint.py`), feeds the certificate alert. **5 not built, with the reason** (none is declared in code): `runs_suspended`, `runs_awaiting_gate`, `tenants_waiting` (state gauges, need a sweep), `load_shed_steps` (no controller), `cost_per_document` (no price source). `tokens_per_section` became the counter `section_tokens_total` and `workflow_history_events` the counter `workflow_history_events_total` (a histogram must end `_seconds`); `outcome` became `result`. **Observability Standard applied (rev 0.7):** every metric is Tier 3 `llm_workers_*` with `domain`, `service`, `environment` set centrally on both endpoints, and the platform linter passes on the real scrape of both (`make metrics-lint`), except the SDK's `temporal_*` families, a named exception (PL-12). All 20 built metrics are seen by the linter in the real run (`make metrics-lint` drives each path). Two scrape endpoints per pod (8080, 9464); the chart's PodMonitor for both is off by default (ADR-0006) |
 | 15.2 | tracing | B: `init_tracing` (fastapicommon) where an exporter endpoint is set, plus the SDK tracing interceptor; tested in process only |
 | 15.3 | logs | B: logs and traces go through fastapicommon (`get_logger`, `configure_logging`, `init_tracing`). One exception: the Temporal Rust core's own logs keep their own format |
-| 15.4 | alerts | P (`alerts.enabled` renders a PrometheusRule with 5 of the 17 alerts: unrecorded failure, run deadline, poison breaker, lost signals, restart loop. The others belong to the cluster operator or the API, or need a gauge or a unit not checked; the reasons are in `docs/runbooks/README.md`. Never applied) |
+| 15.4 | alerts | P (`alerts.enabled` renders a PrometheusRule with 6 of the 17 alerts: unrecorded failure, run deadline, poison breaker, lost signals, restart loop, client certificate expiry. The others belong to the cluster operator or the API, or need a gauge or a unit not checked; the reasons are in `docs/runbooks/README.md`. Never applied) |
 | 15.5 | SLOs | N |
 | 15.6 | 16 runbooks | B as documents (`docs/runbooks/`, 16 plus an index; written from the code and the LLD, never exercised in an incident) |
 | 16 | configuration | B (`config.py`), except workflow tunables are code (ADR-0004) |
@@ -162,15 +162,16 @@ pollers, it does not stop them). WO-3 N (decided not built, WOQ-16). WO-4 N (it 
 | 17.4, 17.5 | rollout, rollback | P: config only, no runbook |
 | 17.6 | DR drill | N |
 | 17.7 | pipeline | P: `ci.yml` written, never run |
-| 18.1 | unit, workflow, replay, architecture, contract | B; 96% coverage |
+| 18.1 | unit, workflow, replay, architecture, contract | B; 97% coverage (234 passed, 1 skipped, `make ci`, 2026-11-30) |
 | 18.1 | integration on real Postgres | **P**: `make real-engine-test` runs the workers' adapter and activities against the real engine 1.1.0 on throwaway Postgres 18, an S3 emulator (floci) and Valkey (Docker, not in `make ci`); Tender is a stub; no Temporal. End to end through Temporal on real Postgres and load: N |
-| 18.7 | failure injection | P: the cases that fit the fake (quota per phase, Gateway outage, residency, scope, purge, cancel in stage 2, lost signals, breaker); kill-a-worker, DB read-only, S3 and Temporal restarts are N |
+| 18.7 | failure injection | P: the cases that fit the fake (quota per phase, Gateway outage, residency, scope, purge, cancel in stage 2, lost signals, breaker); a worker dying mid-section and being replaced (`workflow/test_resilience_and_load.py`, test server, fake engine), a stage and a terminal write failing and recovering, and many documents at once are B; DB read-only, S3 and Temporal restarts, and kill-a-worker on a real cluster are N |
 | 18.8 | security tests | P: canary, codec; two-tenant isolation B for the section read on real Postgres (`real_engine/test_6_...`), N elsewhere |
 | 19 | slices 1 to 6 | logic built; slices 7 and 8 partial |
 
-## Gaps, in the order I would close them
-1. Engine gap 6 (ADR-0003: the engine's metrics identity, engine 1.2.0, not merged): until then the engine's own metrics are off in a worker. Not yet run: the workers' adapter against a real database.
-2. A real-Postgres integration suite (WB-9, WA-1, WS-1, WT, WEV).
-3. `GenerationWorkflow` continue-as-new with carried signals (WW-2).
-4. Emit the 5 missing metrics and write the alert rules, SLOs and runbooks (§15.4 to §15.6).
-5. Slice 7 items: freeze pause, zombie sweep (the API's), load shedding.
+## Gaps, in the order I would close them (2026-11-30)
+Goal set by the owner: the service is 100% built before infrastructure exists. What can be built without a cluster is listed first.
+1. **Needs the engine's next tag (not cut; the engine side sends the name):** map the five IAM errors and `ProfileVersionNotFound`, the `TenantAccessSuspended` retry with backoff bounded past about 10 minutes, the profile transport, `domain` and `profile_version`, update `engine_api_v1.json`, flip the real-engine test. Engine gap 6 (metrics identity, `engine-v1.2.0`, cut locally on the engine side, not yet pushed): then `enable_metrics=True` and a re-pin.
+2. **Buildable here now:** the 5 missing metrics that do not need a sweep, the remaining alert rules, SLO definitions, a codec server, `GenerationWorkflow` continue-as-new with carried signals (WW-2), the engine-bump PR job, and an end-to-end run through Temporal on the real engine (Docker; needs the owner's go).
+3. **The API's (not built there):** freeze consumer, zombie sweep, regeneration-start recovery, plan refusal (WQ-7, H-9).
+4. **Needs infrastructure:** cluster apply, Worker Versioning (PL-6), network policy labels (PL-3), Istio sidecar, DR drill, load test at scale, `ci.yml` first run, image publishing.
+5. **Decisions:** LLM-9 (prompt layer 3), what happens after the 10-minute bound.

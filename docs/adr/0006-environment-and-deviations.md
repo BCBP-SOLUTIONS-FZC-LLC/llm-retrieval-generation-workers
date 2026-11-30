@@ -160,7 +160,7 @@ registry owners (the platform team): PL-12, add `temporal_` to `exempt_prefixes`
 and asserts that without the flag the only errors are `[status]` on `platform_*` names. This uses a flag the
 library documents for this case; it differs from the SDK rule above, and is recorded for the user to confirm.
 
-**Every built metric is exercised in the real scrape** (20 of 20), including the three the linter had not seen
+**Every built metric is exercised in the real scrape** (20 of 20, plus the certificate gauge), including the three the linter had not seen
 in the first run: `reconcile_recovered_total` (a lost approve signal, with `WAIT_RECONCILE_SECONDS` patched to 2 s),
 `poison_breaker_total` (`POISON_MIN_SECTIONS` patched to 2) and `unrecorded_failures_total`. The last lost its
 old trigger when engine 1.1.0 added `suspended -> failed`: the 30-day suspension timeout is now recorded. It

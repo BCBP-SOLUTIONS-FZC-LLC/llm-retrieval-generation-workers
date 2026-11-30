@@ -160,7 +160,8 @@ class RunWorkflowBase:
         self._queue = workflow.info().task_queue
         self._started_at = workflow.time()
         self._metrics = Metrics(workflow.metric_meter())
-        self._metrics.started(kind)
+        if not workflow.info().continued_run_id:  # a continuation is the same run, not a new start
+            self._metrics.started(kind)
 
     @property
     def metrics(self) -> Metrics:
@@ -218,6 +219,27 @@ class RunWorkflowBase:
         if self._cancelled:
             raise End(RunResult("cancelled"))
 
+    # -- continue as new (WW-2, LW-13) ---------------------------------------------------------
+    def _continue_if_suggested(self) -> None:
+        """At a wait point, start a fresh history when Temporal suggests it.
+
+        Only a wait point may do this (never inside a fan-out), and only with no signal pending
+        (``_pending``). Nothing is carried but the input: the run's row is the truth (WW-1), and the
+        new run's restart check reads it. The signals are synchronous, so none is mid-handler; one
+        that arrives with this decision makes Temporal retry the task and the handler runs first.
+        """
+        if (
+            workflow.info().is_continue_as_new_suggested()
+            and not self._cancelled
+            and not self._pending()
+            and workflow.all_handlers_finished()
+        ):
+            workflow.continue_as_new(self._raw)
+
+    def _pending(self) -> bool:
+        """A signal recorded but not yet acted on. The base run has none."""
+        return False
+
     # -- time ---------------------------------------------------------------------------------
     def _active_seconds(self) -> float:
         """Workflow time spent working, outside the gate and the suspension waits (WW-3)."""
@@ -265,8 +287,11 @@ class RunWorkflowBase:
                         since + timedelta(days=tuning.SUSPEND_MAX_DAYS) - workflow.now()
                     ).total_seconds()
                     if left <= 0:
-                        raise Fail("quota_exhausted", self._stage)  # the clock is the row's (G-3)
+                        # the clock and the reason are the row's (G-3): a freeze or a quota
+                        frozen = state.failure_reason == "tenant_suspended"
+                        raise Fail("tenant_suspended" if frozen else "quota_exhausted", self._stage)
                     remaining = min(remaining, left)
+            self._continue_if_suggested()
             await self._sleep_until(lambda: self._cancelled or self._resume, remaining)
             self._resume = False if state.status == "suspended" else self._resume
 

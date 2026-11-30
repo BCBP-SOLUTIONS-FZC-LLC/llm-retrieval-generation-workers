@@ -25,7 +25,7 @@ Rules that hold in all of them: the run's row is the truth and a signal is only 
 
 ## Alerts: what is in the chart and what is not
 
-`alerts.enabled=true` renders a `PrometheusRule` (needs the Prometheus Operator CRDs) with five alerts the workers' own metrics can express: unrecorded failure, run deadline, poison breaker, lost signals (a rising `reconcile_recovered_total`) and a restart loop (kube-state-metrics).
+`alerts.enabled=true` renders a `PrometheusRule` (needs the Prometheus Operator CRDs) with six alerts the workers' own metrics can express: client certificate expiry (under 14 days, or unreadable), unrecorded failure, run deadline, poison breaker, lost signals (a rising `reconcile_recovered_total`) and a restart loop (kube-state-metrics).
 
 The rest of the LLD's alert list is **not** in the chart, for these reasons:
 
@@ -35,5 +35,4 @@ The rest of the LLD's alert list is **not** in the chart, for these reasons:
 * **Suspended runs over 20 for 24 hours, gate expiries above the weekly norm:** need a gauge or a baseline that does not exist yet.
 * **Quiet async runs:** the API service's sweep.
 * **Outbox age, database role errors:** database-side, the API's and the platform's.
-* **Certificate expiry:** needs the certificate's expiry as a metric; none is exported here.
 * **SLO burn:** the objectives are starting values and not calibrated.

@@ -25,12 +25,16 @@ Not imported by workflow code (WD-1).
 
 from __future__ import annotations
 
+import time
 import weakref
+from pathlib import Path
 from typing import Any
 
+from cryptography import x509
 from fastapicommon.metrics import (
     metrics_registry,
     new_counter,
+    new_gauge,
     new_histogram,
     platform_metrics_enabled,
 )
@@ -48,6 +52,7 @@ class AppMetrics:
 
     def __init__(self) -> None:
         self.enabled = platform_metrics_enabled()
+        self._cert_gauge: Any = None
         if not self.enabled:
             return
         self.activity_duration = new_histogram(
@@ -149,6 +154,29 @@ class AppMetrics:
             self.gate_expired.inc()
         elif reason == "scope_revoked":
             self.scope_revoked.inc()
+
+    def watch_certificate(self, path: str) -> None:
+        """Export the seconds left on the Temporal client certificate (the runbook's 14-day alert).
+
+        Read from the mounted file at each scrape, so a rotated certificate shows at once. An
+        unreadable or unparsable file reads as 0, which fires the alert: better than silence.
+        Registered only where a certificate is configured, and once.
+        """
+        if not self.enabled or self._cert_gauge is not None:
+            return
+
+        def left() -> float:
+            try:
+                cert = x509.load_pem_x509_certificate(Path(path).read_bytes())
+                return max(cert.not_valid_after_utc.timestamp() - time.time(), 0.0)
+            except OSError, ValueError:
+                return 0.0
+
+        self._cert_gauge = new_gauge(
+            PREFIX + "client_certificate_expiry_seconds",
+            "Seconds until the Temporal client certificate expires",
+        )
+        self._cert_gauge.set_function(left)
 
     def tokens(self, stage: str, tier: str, total: int, retried: int) -> None:
         """Tokens of one section; ``retried`` is the waste of WA-10."""

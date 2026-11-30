@@ -30,6 +30,7 @@ from llm_workers_generation.activities.engine_api import build_rag_engine
 from llm_workers_generation.codec.failure import build_data_converter
 from llm_workers_generation.codec.payload_codec import StaticKeyProvider
 from llm_workers_generation.config import Settings
+from llm_workers_generation.observability.app_metrics import app_metrics
 from llm_workers_generation.observability.ops import Readiness, start_ops
 from llm_workers_generation.observability.setup import (
     build_interceptors,
@@ -76,6 +77,8 @@ async def run(
 ) -> None:
     """Run both workers until ``stop`` is set (``SIGTERM``/``SIGINT`` when none is given)."""
     init_observability(settings)
+    if settings.temporal_tls_cert_path:
+        app_metrics().watch_certificate(settings.temporal_tls_cert_path)
     if settings.fleet_cap_disagrees:
         log.warning("fanout_global_disagrees_with_fleet_cap", fleet_cap=settings.fleet_cap)
     client = client or await connect(settings)

@@ -178,6 +178,8 @@ class FakeDb:
     gate_expires_at: str | None = None
     suspended_at: str | None = None
     failure_reason: str | None = None
+    frozen: bool = False
+    """The tenant is frozen: every re-resolution finds an empty scope (the API committed the row first)."""
     gone: bool = False
     sections: list[dict[str, Any]] = field(default_factory=list)
     skeleton: list[tuple[str, str, bool]] = field(
@@ -231,6 +233,12 @@ class FakeDb:
     def section(self, section_id: str) -> dict[str, Any]:
         return next(s for s in self.sections if s["id"] == section_id)
 
+    def freeze(self) -> None:
+        """The API side of a freeze: the row says ``suspended``/``tenant_suspended``, then the scope is gone."""
+        self.status, self.failure_reason = "suspended", "tenant_suspended"
+        self.suspended_at = datetime.now(UTC).isoformat()
+        self.frozen = True
+
     def behave(self, key: str) -> str:
         queue = self.behaviors.get(key, [])
         return queue.pop(0) if queue else "ok"
@@ -277,7 +285,10 @@ class FakeEngineApi:
     async def reresolve(self, ctx: Any) -> Any:
         self.db.tick("reresolve")
         self._row()
-        if self.db.behave("scope") == "scope":
+        action = self.db.behave("scope")
+        if action == "freeze":
+            self.db.freeze()
+        if action == "scope" or self.db.frozen:
             raise ScopeRevoked
         return type("Snap", (), {"collections": 2, "narrowed": False})()
 

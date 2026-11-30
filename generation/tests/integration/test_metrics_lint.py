@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import datetime
 import io
 import re
 import socket
@@ -29,6 +30,10 @@ from typing import Any
 
 import httpx
 import pytest
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
 from fake_engine import FakeDb, FakeEngineApi, make_input
 from fastapicommon.metrics.lint import main as metricslint
 from harness import make_current
@@ -57,7 +62,26 @@ APP_FAMILIES = {
     "scope_revoked_total",
     "section_tokens_total",
     "retried_tokens_total",
+    "client_certificate_expiry_seconds",  # only where a client certificate is configured
 }
+
+
+def write_certificate(path: Path, days: int) -> None:
+    """A self-signed certificate that expires in ``days`` days."""
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "lint")])
+    now = datetime.datetime.now(datetime.UTC)
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now)
+        .not_valid_after(now + datetime.timedelta(days=days))
+        .sign(key, hashes.SHA256())
+    )
+    path.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
 
 
 def free_port() -> int:
@@ -101,7 +125,11 @@ async def test_both_endpoints_pass_the_platform_linter(monkeypatch, tmp_path) ->
 
     monkeypatch.setattr(worker_mod, "build_rag_engine", fake_build)
     ops_port, sdk_port = free_port(), free_port()
+    cert = tmp_path / "client.crt"
+    write_certificate(cert, days=10)
     settings = Settings(
+        temporal_tls_cert_path=str(cert),
+        temporal_tls_key_path=str(tmp_path / "client.key"),  # never read: the client is given
         worker_kind="generation",
         worker_tier="standard",
         app_env="test",
@@ -202,6 +230,12 @@ async def test_both_endpoints_pass_the_platform_linter(monkeypatch, tmp_path) ->
             await asyncio.wait_for(task, 30)
         await env.shutdown()
 
+    left = float(
+        re.search(
+            r"^llm_workers_client_certificate_expiry_seconds\{[^}]*\} (\S+)", ops, re.M
+        ).group(1)
+    )  # type: ignore[union-attr]
+    assert 9 * 86400 < left < 10 * 86400  # read from the file at the scrape
     (tmp_path / "ops.txt").write_text(ops)
     (tmp_path / "sdk.txt").write_text(sdk)
 

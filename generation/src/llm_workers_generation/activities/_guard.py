@@ -4,6 +4,9 @@
 
 * ``RunGone`` and ``RunTerminal`` are *results* (a flag), counted, never raised (P0-6, WB-6).
 * ``QuotaRefused`` is a *result* where the activity can suspend (WA-17).
+* ``ScopeRevoked`` is the same kind of result where the activity is ``pausable`` and the run's row
+  says the API paused it for a tenant freeze (``suspended`` with ``tenant_suspended``): the API
+  commits that row before it freezes the collections, so the row is the truth (WW-1, H-4).
 * everything else becomes ``ApplicationError(type=<code>, message=<fixed text>)`` with **no
   details and no chaining** (``from None``), so engine exception text never reaches history.
 
@@ -71,6 +74,20 @@ def code_for(api: EngineApi, exc: Exception) -> tuple[str, bool]:
     return errors.ERR_INTERNAL, False
 
 
+async def _paused_for_freeze(api: EngineApi, run_input: dict[str, Any]) -> bool:
+    """Say whether the run's row shows the API paused it for a tenant freeze.
+
+    A failed read is a retryable store failure, not an answer: guessing ``scope_revoked`` would end
+    a paused run on a database blip.
+    """
+    try:
+        async with api.scope(run_input) as ctx:
+            state = await api.run_state(ctx)
+    except Exception:  # noqa: BLE001 - mapped below as a retryable store failure, content-free
+        raise safe_error(errors.ERR_STORE, non_retryable=False) from None
+    return bool(state.status == "suspended" and state.failure_reason == "tenant_suspended")
+
+
 def safe_error(code: str, *, non_retryable: bool) -> ApplicationError:
     """A content-free failure: fixed message, no details (WS-11)."""
     return ApplicationError(errors.FIXED_MESSAGES[code], type=code, non_retryable=non_retryable)
@@ -86,6 +103,7 @@ async def run_activity[R](
     gone: R,
     terminal: R,
     quota: R | None = None,
+    pausable: bool = False,
     beat: tuple[str | int, ...] | None = None,
 ) -> R:
     """Run ``body`` in the run's scope with heartbeats (if ``beat``) and the §4.4 mapping."""
@@ -104,6 +122,13 @@ async def run_activity[R](
         if isinstance(mapped, ERRORS.RunTerminal):
             return terminal
         if isinstance(mapped, ERRORS.QuotaRefused) and quota is not None:
+            return quota
+        if (
+            pausable
+            and quota is not None
+            and isinstance(mapped, ERRORS.ScopeRevoked)
+            and await _paused_for_freeze(api, run_input)
+        ):
             return quota
         code, non_retryable = code_for(api, exc)
         metrics.activity_failed(name, code)

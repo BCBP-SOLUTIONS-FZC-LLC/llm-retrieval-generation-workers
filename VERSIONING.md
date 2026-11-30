@@ -60,7 +60,7 @@ A workflow can sit at its gate for 30 days and then be suspended for up to 30 mo
 
 - The engine (`rag.engine` 1.1.0) closed ADR-0003 gaps 1 to 5; gap 6 (its metrics identity, engine 1.2.0) is open, so the engine's own metrics are off in a worker. The pack keys `outline_skeletons` and `fact_keys` are an assumed Tender contract. The workers' adapter and activities have not run against a real database ([`docs/adr/0003-engine-api-gaps.md`](docs/adr/0003-engine-api-gaps.md)).
 - Nothing has run against a real Temporal cluster with Worker Versioning, a real database or the Model Gateway; peer contracts are the LLD's answers in §20.2 and open items in §20.3.
-- No alert rules, SLOs or runbooks exist (LLD §15.4 to §15.6).
+- 6 of the 17 alerts are in the chart and 16 runbooks exist; SLOs are not defined (LLD §15.4 to §15.6).
 
 Resolve or consciously accept each before a tag is cut.
 
@@ -131,7 +131,7 @@ Anything marked **Planned** is the intended design, kept here so the process is 
 | Deploy gate | Live deploy, digest check, rollout status, error-rate check with rollback | Planned, undecided |
 | Helm chart | One Deployment per queue, KEDA scaler, PDB, network policy | **Done** (`helm lint` and `helm template` run for dev, staging and prod values; never applied or schema-validated; the ScaledObject `scalerAddress` is empty until set; the network policy egress is open until PL-3 is answered) |
 | Nightly replay of live histories | Export a sample (identifiers only), replay on `main` (LLD §18.2) | Planned (a stub step in an earlier `ci.yml` draft is not in the current one) |
-| Alert rules, SLOs, runbooks | LLD §15.4 to §15.6 | Planned |
+| Remaining alert rules, SLOs | LLD §15.4, §15.5 | Planned |
 | Worker Versioning on a real cluster | Verify both queues join one deployment version (PL-6) | Planned |
 | `BUILD_VERSION` / `BUILD_ID` from the tag | The pod reports the released build | **Done** in the Dockerfile (`ARG BUILD_VERSION` sets `BUILD_ID`); unexercised |
 | Support-window policy | How long a superseded major gets security-only fixes | Planned (after the first `v1.0.0`) |

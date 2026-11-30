@@ -40,7 +40,10 @@ class PlanRefused(Exception):  # noqa: N818
 
 
 PlanValidator = Callable[[str | None], None]
-"""A hook that raises ``PlanRefused``. Not wired until IA-4 confirms the plan strings (WQ-7)."""
+"""A hook that raises ``PlanRefused``. Not wired yet.
+
+IA-4 confirmed the strings (`starter`, `pro`, `enterprise`), so the refusal is owed (WQ-7).
+"""
 
 _QUEUES: dict[tuple[Kind, Tier], str] = {
     (Kind.GENERATION, Tier.STANDARD): "llm-generation",

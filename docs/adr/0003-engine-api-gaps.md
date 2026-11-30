@@ -26,9 +26,17 @@ Reading `rag.engine` 1.0.0 against the LLD found six gaps. Under 1.0.0 the adapt
 | 5 | `fail_run` from `suspended`, `pending` and `outline_building` | the 30-day suspension timeout (§9.1 step 5), a failure before the gate, an empty scope in those states | `RUN_TRANSITIONS` allowed `failed` only from `generating` and `awaiting_outline_approval`; `fail()` raised `InvariantViolation`, an untyped error | `failed` is reachable from every non-terminal state | **Closed.** The workflow records the failure (`GenerationFailed`) instead of ending `UnrecordedFailure` |
 | 6 | Metrics identity: the engine registers its metrics as `llm_retrieval_generation_*` | `build_engine` inside a worker | fastapicommon allows one identity per process: the names are refused under `llm-workers` (`ValueError`) | **Not in 1.1.0** | **Open.** `build_rag_engine` passes `enable_metrics=False`; `test_real_engine.py` pins the `ValueError`; the engine's own metrics are off in workers (logs and traces stay on) |
 
-The two pack keys, `outline_skeletons` and `fact_keys`, are an **assumed contract with Tender**: the names in the
-pack JSON are this repository's proposal, written into the engine at 1.1.0, and Tender has not confirmed them.
-It is an assumption, not a fact (`docs/worker-pool-questions-for-teams.md`).
+The two pack keys, `outline_skeletons` and `fact_keys`, are no longer a guess about their **names**: Tender confirmed them on 27 November 2026 (limits 200 and 500).
+The **call** was an assumption: the engine reads `GET /internal/packs/resolve` with `x-tenant-id` only and a body
+`{domain_profile, language_pack}`, and says in its source that this is "the assumed contract". Tender HLD v0.12 (27 November,
+reply to the AI team) settles it differently: the **Domain Profile Service** serves the profile (not the Tender Service), as
+one flat object with no `domain_profile` wrapper and the Language Pack as its top-level field `language_pack`; generation
+reads a pinned version (`?version=`, `404 PROFILE_VERSION_NOT_FOUND` when missing, `503` when it cannot serve); a worker call
+carries `x-tenant-roles: iam-system` and `x-user-id` (IAM unconfirmed). The engine cannot read a flat body: it falls back to the
+default and every run ends "outline missing". The engine side rewrites its codec and client to the HLD's route and field list; its own
+`DomainProfile` and `LanguagePack` differ from Tender's twenty concerns, so it maps them; Tender names the version field in its LLD. Open as TE-4 (`docs/worker-pool-questions-for-teams.md`); the real-engine
+test's Tender stand-in was built to the engine's own shape, so it could not have caught this, and changes when the engine side
+sends the exact flat shape.
 
 ## What was removed in the adoption
 
@@ -110,14 +118,19 @@ empty `outline_skeletons`. The adapter cannot tell that from a pack with no outl
 `PackOutlineMissing` (non-retryable) and the run fails `internal`, where a retry once Tender is back would have
 worked. A malformed `outline_skeletons` shape is downgraded the same way (`PackUnavailable` inside the
 engine). **Pinned by** `real_engine/..::test_7_a_tender_outage_is_a_silent_default_pack_...` (last in the file:
-the resolver's circuit breaker stays open afterwards). **For the owner of the engine and this repository to
-decide:** the adapter could treat a `DEFAULT`-source bundle as a retryable pack-unavailable error (it can read
+the resolver's circuit breaker stays open afterwards). **Tender (27 November 2026):** the Domain Profile Service answers `503` when it cannot serve (retry) and `404
+PROFILE_VERSION_NOT_FOUND` when a pinned version does not exist (do not retry); generation and extraction never run on
+the platform default profile. The engine collapses both into the default today, retrying a `404` as well, so it breaks
+Tender's stated contract; Tender asked us to treat a fallback as a retryable error or have the engine raise. The engine
+owns it. **Confirmed by the engine side on 2026-11-27:** `load_pack` returns the default profile on `PackUnavailable` and
+discards the marker; the fix is owed there, and the typed error's shape waits on the TL's decision. **For the owner
+of the engine and this repository to decide:** the adapter could treat a `DEFAULT`-source bundle as a retryable pack-unavailable error (it can read
 `bundle.source`), or the engine could raise instead of downgrading when the run pinned a version. Nothing changed
 here.
 
 ## When the engine's metrics are turned on (engine 1.2.0, not adopted)
 
-Future note, nothing here is built. **1.2.0 needs the fastapicommon metrics identity initialised before
+Future note, nothing here is built. **The engine side confirmed on 2026-11-27 that 1.2.0 is coded but not merged or tagged: do not re-pin until it gives the exact tag.** **1.2.0 needs the fastapicommon metrics identity initialised before
 `build_engine`**, and `build_engine` then takes the caller's identity. When `enable_metrics` goes `True`, the
 8080 scrape gains about **34 engine families** named `llm_workers_*`, plus eventcommon's `platform_*` outbox
 families. That changes the 8080 `check` and `--strict` assertions of `test_metrics_lint.py` (which pin the

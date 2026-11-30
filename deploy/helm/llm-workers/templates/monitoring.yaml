@@ -49,4 +49,9 @@ spec:
           expr: increase(kube_pod_container_status_restarts_total{namespace={{ .Values.namespace | quote }}, pod=~"llm-workers-.*"}[15m]) > 3
           labels: { severity: page }
           annotations: { summary: "A worker pod is restarting repeatedly", runbook: "docs/runbooks/worker-rollback.md" }
+        - alert: LlmWorkersClientCertificateExpiring
+          expr: llm_workers_client_certificate_expiry_seconds < 14 * 86400
+          for: 15m
+          labels: { severity: ticket }
+          annotations: { summary: "The Temporal client certificate expires in under 14 days (or cannot be read)", runbook: "docs/runbooks/expiring-temporal-certificate.md" }
 {{- end }}
