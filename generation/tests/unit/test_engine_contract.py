@@ -34,6 +34,7 @@ ALLOWED_FUNCTIONS = {
     "verify",
     "refine_instruction",
     "record_facts",
+    "load_facts",
     "record_coherence",
     "record_checkpoint",
     "mint_document_version",

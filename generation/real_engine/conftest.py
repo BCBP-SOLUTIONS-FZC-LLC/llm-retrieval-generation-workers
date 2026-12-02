@@ -77,12 +77,6 @@ async def _migrate(host: str, port: int, tag_dir: str) -> None:
             f"DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{LOGIN}') THEN "
             f"CREATE ROLE {LOGIN} LOGIN PASSWORD '{PASSWORD}' IN ROLE rag_activity; END IF; END $$"
         )
-        if db == "llm_corpus":
-            # FINDING (engine-v1.1.0 to v1.3.2): ``CorpusTenderGate.require_open`` runs ``SELECT ... FOR SHARE`` on
-            # ``collections`` (an extraction's admission, ``run_extraction``), and a row lock needs the UPDATE
-            # privilege. ``rag_activity`` is granted SELECT only (corpus migration 0002), so without this
-            # column grant the extraction fails ``permission denied for table collections``.
-            await conn.execute(f"GRANT UPDATE (tender_closed_at) ON collections TO {LOGIN}")
         await conn.close()
 
 

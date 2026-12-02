@@ -14,6 +14,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from conftest import CAPABILITY, Stack
+from rag.engine import RunTerminal
 from test_adapter_on_the_real_engine import draft, events, retrieval_set, row, seed_run
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio(loop_scope="module")]
@@ -114,6 +115,18 @@ async def test_w_facts_and_conflicts_do_not_pile_up_and_a_checkpoint_is_an_appen
     async with stack.api.scope(winput) as ctx:
         for sid in ids[:2]:
             await stack.api.begin_section(ctx, sid)
+        # engine 1.5.0: ``save_section`` deletes the section's checkpoint rows, so the append is
+        # shown before it (the workers write a checkpoint only for a section that does not complete)
+        nodes = [("retrieve", 12, 0), ("draft", 340, 30)]
+        await stack.api.record_checkpoint(ctx, ids[0], "act-1", nodes)
+        await stack.api.record_checkpoint(ctx, ids[0], "act-1", nodes)
+        assert (
+            await _count(
+                stack, "SELECT count(*) FROM graph_checkpoints WHERE section_id = $1", ids[0]
+            )
+            == 2
+        )
+        for sid in ids[:2]:
             await stack.api.save_section(ctx, sid, draft(stack.api, rset))
         fact = stack.api.fact_draft(fact_key="contract_value", value="100", section_id=ids[0])
         await stack.api.record_facts(ctx, [fact])
@@ -127,9 +140,6 @@ async def test_w_facts_and_conflicts_do_not_pile_up_and_a_checkpoint_is_an_appen
         )
         await stack.api.record_coherence(ctx, "conflicted", [clash])
         await stack.api.record_coherence(ctx, "conflicted", [clash])
-        nodes = [("retrieve", 12, 0), ("draft", 340, 30)]
-        await stack.api.record_checkpoint(ctx, ids[0], "act-1", nodes)
-        await stack.api.record_checkpoint(ctx, ids[0], "act-1", nodes)
     assert (
         await _count(
             stack,
@@ -146,9 +156,9 @@ async def test_w_facts_and_conflicts_do_not_pile_up_and_a_checkpoint_is_an_appen
         stack, "SELECT coherence::text AS c FROM generation_runs WHERE id = $1", run_id
     )
     assert verdict is not None and verdict["c"] == "conflicted"
-    assert (
+    assert (  # the completion deleted them (WA-13)
         await _count(stack, "SELECT count(*) FROM graph_checkpoints WHERE section_id = $1", ids[0])
-        == 2
+        == 0
     )
 
 
@@ -229,3 +239,22 @@ async def test_w_one_tenants_writes_cannot_touch_anothers_rows(stack: Stack) -> 
         art_b,
     )
     assert states is not None and set(states["s"]) == {"pending"}  # nothing of B's changed
+
+
+async def test_w_load_facts_returns_the_current_facts_only_and_refuses_a_terminal_run(
+    stack: Stack,
+) -> None:
+    """Engine 1.5.0: current facts, superseded ones excluded, no text in the run's history."""
+    winput, _, art, ids = await _outlined(stack)
+    async with stack.api.scope(winput) as ctx:
+        await stack.api.record_facts(
+            ctx, [stack.api.fact_draft(fact_key="contract_value", value="100", section_id=ids[0])]
+        )
+        await stack.api.record_facts(
+            ctx, [stack.api.fact_draft(fact_key="contract_value", value="150", section_id=ids[0])]
+        )
+        facts = await stack.api.load_facts(ctx)
+        assert [(f.fact_key, f.value) for f in facts] == [("contract_value", "150")]
+        await stack.api.fail_run(ctx, "internal", None)
+        with pytest.raises(RunTerminal):
+            await stack.api.load_facts(ctx)

@@ -12,7 +12,7 @@
 
 ## Where the workers are
 
-* Pins `rag.engine` by the annotated tag `engine-v1.3.2` (tag object `8e547f7`, peels to `7d72479`; re-pinned 2 December 2026 from `engine-v1.1.0`, which peeled to `b6b92e6`). Your PR "rag.engine 1.1.0, the five gaps" closed gaps 1 to 5 of the workers' ADR-0003, and the workers removed their workarounds.
+* Pins `rag.engine` by the annotated tag `engine-v1.5.0` (tag object `e9358f7`, peels to `7da36b0`; re-pinned 2 December 2026 from `engine-v1.3.2` and before that `engine-v1.1.0`). Your PR "rag.engine 1.1.0, the five gaps" closed gaps 1 to 5 of the workers' ADR-0003, and the workers removed their workarounds.
 * The workers' adapter was run against the **real** engine on throwaway Postgres 18 (as the non-superuser `rag_activity` login, so row-level security applies), an S3 emulator and Valkey: `make real-engine-test` in the workers repository, now 40 tests on engine 1.3.2 (retrieval, scope and `run_extraction` included). The main suites still run the workflows against a fake engine that copies the real run state machine.
 * `enable_metrics=False` is passed to `build_engine` and stays so until your metrics-identity item (E1) lands.
 * The shape of the engine the workers rely on is recorded in `generation/tests/contract/engine_api_v1.json` (27 functions), byte-equal to your file at the tag; a workers test compares it with the installed engine, so an engine change that breaks it fails their build.

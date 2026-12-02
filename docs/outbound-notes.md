@@ -4,6 +4,8 @@ One note per team, ready to send. Each states what the Worker Pool found, what i
 
 ## Engine team (the sibling repository's engine, `rag.engine`)
 
+**New (FC-18).** `refine_instruction(..., facts: Sequence[DocumentFact])` reads `f.superseded_at` (`refiner.py:90`) and, for a contradicted fact, `fact.established_by_section_id` (`domain/generation/instruction.py:123`); `load_facts` returns `FactView(fact_key, value)`, which has neither. The workers now put the facts in stage 2's prompt context but cannot pass them to the refiner. Ask: accept `FactView` in `refine_instruction`, or return the richer type from `load_facts`. Also confirm that a completed section needs no checkpoint row: the workers now write one only for a section that does not complete, because `save_section` deletes them.
+
 **1. A read of a run's facts (FC-4, WOQ-23, ADR-0003 gap 7).** `record_facts` writes `document_facts`, and `s.facts.current_facts(tx, artefact_id)` exists inside the engine, but no export reads the facts back. Stage 2 therefore gets no facts as context (LLD §6.1) and `refine_instruction` is called with `facts=()`.
 
 Ask: export `load_facts(ctx: RunContext) -> Sequence[FactView]` where `FactView` holds `fact_key` and `value` for the artefact's current facts (superseded ones excluded), under the run's tenant and the same terminal-run rules as `record_facts`. The workers read them inside the section activity and pass them to `compose_prompt` and `refine_instruction`; they never enter Temporal history (WS-6), so the plain types do not change.
@@ -13,7 +15,7 @@ Test we would expect: a run with two recorded facts returns exactly those; after
 
 **3. `CONTENT_CHECK_FAILED` (FC-10, Tender LLM-8).** `translate` leaves it untyped, so the workers retry it three times and fail the section `internal`. If Tender needs it told apart, export a typed error and the API needs a failure reason.
 
-**4. Tags (FC-7).** `engine-v1.3.0` exists and has the same errors and signatures as `ee759e0` but no `domain` key. **Done:** `engine-v1.3.2` (`7d72479`) is cut and the workers are pinned to it since 2 December. Next: the tag that carries 1.4.0 and 1.5.0.
+**4. Tags (FC-7).** `engine-v1.3.0` exists and has the same errors and signatures as `ee759e0` but no `domain` key. **Done:** `engine-v1.5.0` (`7da36b0`) is cut and the workers are pinned to it since 2 December (after `engine-v1.3.2`).
 
 **5. `run_extraction` fails as `rag_activity` (FC-12).** `CorpusTenderGate.require_open` runs `SELECT ... FROM collections ... FOR SHARE`; a row lock needs the UPDATE privilege and `rag_activity` has `SELECT` only (corpus migration 0002:233). Found by running extraction on the real engine: `permission denied for table collections`, the run closes `artefact_store_unwritable`. Either grant `UPDATE (tender_closed_at)` on `collections` to `rag_activity`, or read without a lock. Platform: the worker's corpus login needs whichever you choose.
 

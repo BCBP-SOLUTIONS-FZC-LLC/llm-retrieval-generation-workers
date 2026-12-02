@@ -98,7 +98,14 @@ async def test_write_section_returns_identifiers_only() -> None:
     assert out.state == "complete" and out.version_id
     assert CANARY not in repr(out)  # WA-4: no text in a result
     assert CANARY in db.content["2"]  # the text went to the engine, not into the result
-    assert db.count("record_checkpoint") == 1
+    # engine 1.5.0 deletes a completed section's checkpoint rows, so none is written for one (WA-13)
+    assert db.count("record_checkpoint") == 0
+
+
+async def test_a_gap_keeps_its_inspection_checkpoint() -> None:
+    db, raw = await prepared(behaviors={"retrieve:scope": ["insufficient", "insufficient"]})
+    out = await run(acts(db).write_section, section_job(db, "2", raw))
+    assert out.state == "gap" and db.count("record_checkpoint") == 1
 
 
 async def test_write_section_is_idempotent_for_a_section_this_run_wrote() -> None:
@@ -243,3 +250,34 @@ async def test_a_failing_translator_still_leaves_a_fixed_error() -> None:
     with pytest.raises(ApplicationError) as e:
         await run(GenerationActivities(api).run_extraction, RunRequest(raw))
     assert CANARY not in str(e.value) and e.value.type == errors.ERR_INTERNAL
+
+
+async def test_stage_2_gets_the_established_facts_and_stage_1_does_not() -> None:
+    """Engine 1.5.0: the facts stage 1 recorded reach stage 2's prompt, in memory only."""
+    db, raw = await prepared()
+    db.facts = [("contract_value", "100")]
+    seen: list[str] = []
+    api = fe.FakeEngineApi(db)
+    orig = api.compose_prompt
+
+    def spy(**kw):  # noqa: ANN003, ANN202
+        seen.append(kw["user_context"])
+        return orig(**kw)
+
+    api.compose_prompt = spy  # type: ignore[method-assign]
+    a = GenerationActivities(api)
+    await run(a.write_section, section_job(db, "1", raw))  # stage 2 job (section_job)
+    assert any("contract_value: 100" in s for s in seen)
+    seen.clear()
+    job = section_job(db, "2", raw)
+    stage1 = type(job)(job.section_id, "stage1", job.run_input)
+    await run(a.write_section, stage1)
+    assert seen and all(s == "" for s in seen) and db.count("load_facts") == 1
+
+
+async def test_a_content_integrity_failure_is_not_retried() -> None:
+    from llm_workers_generation.activities._guard import code_for
+
+    api = fe.FakeEngineApi(FakeDb())
+    assert code_for(api, fe.ContentIntegrityFailure()) == (errors.ERR_INTERNAL, True)
+    assert code_for(api, fe.ContentUnavailable()) == (errors.ERR_INTERNAL, False)

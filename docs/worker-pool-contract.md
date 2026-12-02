@@ -1,4 +1,4 @@
-> Mirror of the sibling's `docs/worker-pool-contract.md` at `origin/main` 7d72479 (rev 2.170) with one local clause (restricted-Tender recipients) and the instruction length corrected to the sibling LLD's 8000. Where it differs from the sibling's later branch (engine 1.4.0, rev 2.178-2.179: cancel reason codes, `regime` and `structure`, `ContentIntegrityFailure`) see `worker-pool-questions-for-teams.md` FC-7 and LLD §4.4; those are not merged or tagged.
+> Mirror of the sibling's `docs/worker-pool-contract.md` at its `main` (after PR #29, engine 1.5.0), with one local clause kept if the sibling's copy lacks it (restricted-Tender recipients).
 
 # Worker Pool contract (what retrieval-generation sends and relies on)
 
@@ -32,7 +32,8 @@ scope_seed { tender_id, collection_ids[], collection_types[] }        // a seed,
 kind            "document" | "extraction"
 outline_gate    bool (a pack may force true)
 origin          "original" | "regeneration"
-base_version_id (regeneration) , instruction (A-5: the reviewer's own words, <= 8000 chars per the sibling LLD §5.2 (the sibling's contract copy said 2000 at 7d72479, fixed on their branch); stored only, sent as instruction_ref)
+regime, structure (optional, rev 2.178) opaque strings Tender sent on R-3, R-4, W-1 or W-6, kept exactly as sent and never interpreted here (API-4); top-level keys, only when sent, read by the engine as `extras["regime"]` and `extras["structure"]`
+base_version_id (regeneration) , instruction (A-5: the reviewer's own words, <= 8000 chars (rev 2.178, as LLD §5.2); stored only, sent as instruction_ref)
 schema_ref, trigger_document_version_id   (W-6 only)
 recipients[ {kind, id} ]                  // echoed on every event of the run (LD-83, provisional). On a restricted Tender only users (kind user) who hold a grant are named, never a department (Tender, 27 November 2026)
 ```
@@ -50,7 +51,7 @@ Addressed to the run's `workflow_id`. A signal to a workflow that no longer exis
 |---|---|---|---|
 | `approve_outline` | `{outline_version}` | W-3 | Leaves the gate wait, runs stage 1. The row is already `generating`, `outline_state = approved`, `current_stage = stage1` |
 | `revise_outline` | `{outline_version (already incremented), sections: [{ref, type}]}` | W-4 | Loops to the outline activity with the edited outline (references and types only, never content). The row is already `outline_building`, `outline_state = revising`. The outline activity moves `revising -> building -> ready` and rewrites the section rows |
-| `cancel` | `{reason}` | W-5, and best effort after a `scope_revoked` end | Stops. The row is already `cancelled` (or `failed/scope_revoked`) and in-flight sections are already closed (AS-8). **A signal that finds the run terminal in the database must end the workflow without writing the run again** |
+| `cancel` | `{reason}`: **a fixed code, never prose** (rev 2.178, Worker Pool rule C-2): `caller_requested` from W-5, `scope_revoked`, `tender_purged`; the caller's own words stay only on the `GenerationCancelled` event | W-5, and best effort after a `scope_revoked` end | Stops. The row is already `cancelled` (or `failed/scope_revoked`) and in-flight sections are already closed (AS-8). **A signal that finds the run terminal in the database must end the workflow without writing the run again** |
 | `resume` | none | W-7, quota-restored consumer (ASYNC-8) | Leaves the suspended wait and continues; each section activity is idempotent (ASYNC-14). The row is already `generating` with `failure_reason` cleared |
 
 A repeated W-3 or W-5 whose first signal was lost re-raises the signal: the workflow must treat a duplicate `approve_outline`
@@ -157,9 +158,9 @@ this distribution, `rag.engine`, and the stdlib-only plain types `llm_models.wor
 | Metrics identity (1.2.0) | The engine's Tier 3 metrics are named `<domain>_<service>_<metric>` from the identity fastapicommon holds when `build_engine` runs, so a worker that initialises `llm-workers` first gets `llm_workers_*` and may pass `enable_metrics=True`. That flag also enables eventcommon's `platform_*` outbox metrics in the worker | `observability/prefix.py` |
 | Run writes | `begin_stage`, `suspend_for_quota`, `complete_run`, `fail_run`, `run_state` (`runs.py`) |
 | Outline and sections | `save_outline` (gated or not), `begin_section`, `save_section`, `save_section_gap`, `fail_section`, `load_section_text` (`sections.py`) |
-| Facts, coherence, version | `record_facts` (supersedes first, `DF-2`), `record_coherence`, `mint_document_version`, `record_checkpoint` (names, timings and counts only) (`documents.py`) |
+| Facts, coherence, version | `record_facts` (supersedes first, `DF-2`), `load_facts` (rev 2.181, engine 1.5.0: the artefact's current facts as `FactView(fact_key, value)`, superseded excluded; read-only, no lock; `RunGone` for a missing or another tenant's run, `RunTerminal` for a terminal run, mirroring `record_facts`: the LLD does not say a terminal read is refused), `record_coherence`, `mint_document_version`, `record_checkpoint` (names, timings and counts only; rev 2.181: `save_section` deletes that section's checkpoint rows when it completes, so rows persist only for sections that did not complete, until the age sweep) (`documents.py`) |
 | Building blocks | `load_pack` (the pinned version), `reresolve`, `retrieve`, `compose_prompt`, `call_model`, `verify`, `refine_instruction`, `run_extraction` (`blocks.py`) |
-| Errors (no Temporal import, WB-7) | `RunGone`, `RunTerminal`, `QuotaRefused`, `ScopeRevoked`, `ResidencyRefused`, `SchemaViolation`, `InferenceUnavailable`, `ContentUnavailable`, `ProfileUnavailable`, `ProfileVersionNotFound`, `IamUnavailable`, `IamRefused`, `TenantAccessSuspended`, `TenantInactive`, `TenantReadOnly`, `NothingToMint` |
+| Errors (no Temporal import, WB-7) | `RunGone`, `RunTerminal`, `QuotaRefused`, `ScopeRevoked`, `ResidencyRefused`, `SchemaViolation`, `InferenceUnavailable`, `ContentUnavailable`, `ProfileUnavailable`, `ProfileVersionNotFound`, `IamUnavailable`, `IamRefused`, `TenantAccessSuspended`, `TenantInactive`, `TenantReadOnly`, `NothingToMint`; **engine 1.4.0 (rev 2.178):** `ContentIntegrityFailure`, a subclass of `ContentUnavailable` (catch it first), raised for a digest mismatch or a `content_ref` outside the tenant prefix, permanent: fail the section at once |
 | Composition root, no application and no lifespan | `rag.engine.bootstrap.build_engine(settings)` |
 
 Every write function takes the run's row `FOR UPDATE`, applies the domain machine, publishes its event in the same transaction,

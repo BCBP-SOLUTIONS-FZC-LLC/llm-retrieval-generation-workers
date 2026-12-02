@@ -22,6 +22,8 @@ from llm_workers_generation.activities.ports import Ctx, EngineApi
 
 _CODE = re.compile(r"[a-z][a-z0-9_]{0,63}")  # a reason code, never a sentence
 
+MAX_FACTS = 50  # the context stays small: a fact is a short value
+MAX_FACT_CHARS = 300
 DRAFT_DEADLINE_SECONDS = 240.0
 VERIFY_DEADLINE_SECONDS = 240.0
 
@@ -29,8 +31,17 @@ VERIFY_DEADLINE_SECONDS = 240.0
 class EngineSectionSteps:
     """One section's steps."""
 
-    def __init__(self, api: EngineApi, ctx: Ctx, ref: SectionRef, regeneration: bool) -> None:
+    def __init__(
+        self,
+        api: EngineApi,
+        ctx: Ctx,
+        ref: SectionRef,
+        regeneration: bool,
+        *,
+        with_facts: bool = False,
+    ) -> None:
         self._api, self._ctx, self._ref, self._regen = api, ctx, ref, regeneration
+        self._with_facts = with_facts  # stage 2 gets stage 1's facts (LLD §6.1, WP-16)
         self._bundle: Any = None
         self._profile: Any = None
         self._narrowed = False
@@ -99,10 +110,24 @@ class EngineSectionSteps:
             task="draft",
             skeleton=self._profile.skeleton,
             tenant_overrides=bundle.domain_profile.tenant_overrides,
-            user_context="",
+            user_context=await self._facts_context(),
             chunks=[self._api.chunk_view(c) for c in self._retrieved.outcome.chunks],
             user_prompt=(task + " " + self._refined).strip(),
         )
+
+    async def _facts_context(self) -> str:
+        """The document-wide facts as prompt context, in memory only (never history or a log).
+
+        ``refine_instruction`` is still given none: it takes ``DocumentFact`` objects the engine's
+        ``load_facts`` does not return (FC-18).
+        """
+        if not self._with_facts:
+            return ""
+        facts = list(await self._api.load_facts(self._ctx))[:MAX_FACTS]
+        if not facts:
+            return ""
+        lines = (f"- {f.fact_key}: {str(f.value)[:MAX_FACT_CHARS]}" for f in facts)
+        return "Established facts for this document (keep these values):\n" + "\n".join(lines)
 
     async def draft(self, attempt: int) -> None:
         """Draft through the Gateway, with ``x-correlation-id = run:section:attempt`` (WA-19)."""

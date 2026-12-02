@@ -14,7 +14,7 @@ retrieval-generation = { git = "ssh://git@github.com/BCBP-SOLUTIONS-FZC-LLC/llm-
 ```
 
 - **Target:** an engine release tag (decision H-8 in the LLD). WB-2 requires an exact pin; WB-3 keeps a removed engine function for at least 60 days so a build that started a run still finds it.
-- **Today:** `tag = "engine-v1.3.2"` in `generation/pyproject.toml`: an annotated tag (tag object `8e547f7`) that peels to `7d72479`, on the engine's `main`; `uv.lock` locks `7d72479c`. It carries engine 1.3.1 and 1.3.2 (`domain`, `dedicated_queue`, `x-payer`, the IAM and profile errors). Never pin `3b93dac` (the orphaned branch commit). Re-pinned from `engine-v1.1.0` on 2 December 2026. Engine 1.2.0's metrics identity (ADR-0003 gap 6) is in this tag but not adopted (WOQ-22).
+- **Today:** `tag = "engine-v1.5.0"` in `generation/pyproject.toml`: an annotated tag (tag object `e9358f7`) that peels to `7da36b0`, the merge of the engine's PR #29; `uv.lock` locks `7da36b09`. It carries engine 1.4.0 (`ContentIntegrityFailure`, `gateway_context` `capability`), 1.5.0 (`load_facts`, the FC-12 fix: the tender gate takes no row lock, the checkpoint delete at section completion, `PRINCIPAL_HASH_SALT` as a `SecretStr`) on top of 1.3.2 (`domain`, `dedicated_queue`, `x-payer`, the IAM and profile errors). Never pin `3b93dac` (the orphaned branch commit). Re-pinned from `engine-v1.3.2` on 2 December 2026 (before that `engine-v1.1.0`). Engine 1.2.0's metrics identity (ADR-0003 gap 6) is in the tag but not adopted (WOQ-22).
 - **Bumping it** is a reviewed change: `make lock`, then `make arch` (the engine contract test compares the installed engine's snapshot with `generation/tests/contract/engine_api_v1.json`) and `make test-ci`. A scheduled job that opens this pull request when a new engine tag appears (LLD §4.6) is **written** (`.github/workflows/engine-bump.yml`, dispatch-only until it has been run once by hand) and never run.
 - The build id of a Worker Deployment is the image tag and carries the engine tag it pins, so a run keeps the engine version its worker started it on.
 
@@ -58,7 +58,7 @@ A workflow can sit at its gate for 30 days and then be suspended for up to 30 mo
 
 **This service is not yet safe to release even when `make ci` is green.** The blockers:
 
-- The engine (`rag.engine` 1.1.0, now pinned at 1.3.2) closed ADR-0003 gaps 1 to 5; gap 6 (its metrics identity) is closed in engine 1.2.0, but adopting it here is open (WOQ-22; decided not now), so the engine's own metrics are off in a worker. The pack keys `outline_skeletons` and `fact_keys` are an assumed Tender contract. The workers' adapter, activities and a whole document run on real Postgres through `make real-engine-test` (only the drafting model call and verification are stand-ins, the Gateway is an HTTP stub; no cluster) ([`docs/adr/0003-engine-api-gaps.md`](docs/adr/0003-engine-api-gaps.md)).
+- The engine (`rag.engine` 1.1.0, now pinned at 1.5.0) closed ADR-0003 gaps 1 to 5; gap 6 (its metrics identity) is closed in engine 1.2.0, but adopting it here is open (WOQ-22; decided not now), so the engine's own metrics are off in a worker. The pack keys `outline_skeletons` and `fact_keys` are an assumed Tender contract. The workers' adapter, activities and a whole document run on real Postgres through `make real-engine-test` (only the drafting model call and verification are stand-ins, the Gateway is an HTTP stub; no cluster) ([`docs/adr/0003-engine-api-gaps.md`](docs/adr/0003-engine-api-gaps.md)).
 - Nothing has run against a real Temporal cluster with Worker Versioning, a real database or the Model Gateway; peer contracts are the LLD's answers in §20.2 and open items in §20.3.
 - 12 of the 17 alert rows are in the chart (14 rules) and 18 runbooks exist (plus the index); SLO starting values are in `docs/slo.md`, none calibrated (LLD §15.4 to §15.6).
 
@@ -113,7 +113,7 @@ Pre-release tags (`v1.1.0-rc.1`, `v1.1.0-beta.1`) match the release trigger and 
 
 | llm-workers | Python | Engine (`rag.engine`) | `temporalio` | LangGraph | Temporal server |
 |---|---|---|---|---|---|
-| Unreleased (`main`) | `>=3.15` (image 3.15.2; developed on 3.15.0) | 1.3.2, pinned by tag `engine-v1.3.2` | `>=1.37,<2` (see `uv.lock`) | `>=1.2,<2` (see `uv.lock`) | Worker Deployments needed: version not yet stated by the platform team (LLD PL-6, open) |
+| Unreleased (`main`) | `>=3.15` (image 3.15.2; developed on 3.15.0) | 1.5.0, pinned by tag `engine-v1.5.0` | `>=1.37,<2` (see `uv.lock`) | `>=1.2,<2` (see `uv.lock`) | Worker Deployments needed: version not yet stated by the platform team (LLD PL-6, open) |
 
 Other pinned tooling: `uv` 0.13.6 (Makefile, CI and the Dockerfile).
 
@@ -123,9 +123,9 @@ Anything marked **Planned** is the intended design, kept here so the process is 
 
 | Item | What it will do | Status |
 |------|-----------------|--------|
-| Engine release tag | `rag.engine` pinned by tag, not commit (H-8) | **Done**: `engine-v1.3.2`, an annotated tag (from `engine-v1.1.0`, 2 December 2026) |
+| Engine release tag | `rag.engine` pinned by tag, not commit (H-8) | **Done**: `engine-v1.5.0`, an annotated tag (from `engine-v1.3.2`, 2 December 2026) |
 | Engine-bump pull request job | Open a PR here when a new engine tag appears, run the contract and replay gates (LLD §4.6) | **Written** (`.github/workflows/engine-bump.yml`, linted with `actionlint`), never run: needs the secret `ENGINE_BUMP_TOKEN` and a first manual run |
-| Engine metrics identity (ADR-0003 gap 6) | `build_engine` takes the caller's metrics identity; then `enable_metrics=True` and a re-pin | Engine side **Done** (1.2.0, in `ee759e0`); adoption here open (WOQ-22); the tag `engine-v1.3.2` carries it |
+| Engine metrics identity (ADR-0003 gap 6) | `build_engine` takes the caller's metrics identity; then `enable_metrics=True` and a re-pin | Engine side **Done** (1.2.0, in `ee759e0`); adoption here open (WOQ-22); the tag `engine-v1.5.0` carries it |
 | Published image | `ci.yml` pushes `main` images; `release.yml` pushes release images, signed | **Written**, never run |
 | `release.yml`, verify scripts, SBOM, provenance | Tag-triggered validate, build, scan, smoke, push, sign, release | **Written**, never run |
 | Deploy gate | Live deploy, digest check, rollout status, error-rate check with rollback | Planned, undecided |

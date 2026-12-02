@@ -60,7 +60,7 @@
   off inside the workers**; its logs and traces stay on. Decision for the platform or the engine owner.
   **Update (1 December 2026):** engine 1.2.0 closed this on the engine's side: its metrics take the caller's
   identity, so under `llm-workers` every one is `llm_workers_*` (pinned by `test_real_engine.py` against engine
-  1.3.1, now in the pinned 1.3.2). Adopting them is still a decision (WOQ-22): it adds about 30 engine series and
+  1.3.1, now in the pinned 1.5.0). Adopting them is still a decision (WOQ-22): it adds about 30 engine series and
   eventcommon's `platform_*` outbox metrics to a worker, and `make metrics-lint` does not yet drive the real
   engine. `build_rag_engine` keeps `enable_metrics=False`.
 * **`APP_ENV` must be one of `local`, `dev`, `test`, `staging`, `prod`** when metrics are on (the platform
