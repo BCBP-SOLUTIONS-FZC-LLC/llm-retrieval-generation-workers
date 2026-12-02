@@ -151,6 +151,10 @@ class RagEngineApi:
         """Write the facts."""
         return await engine.record_facts(ctx, facts)
 
+    async def load_facts(self, ctx: Any) -> list[Any]:
+        """The artefact's current facts (engine 1.5.0), in memory only: they never enter history."""
+        return list(await engine.load_facts(ctx))
+
     async def record_coherence(self, ctx: Any, verdict: str, conflicts: list[Any]) -> Any:
         """Write the verdict."""
         return await engine.record_coherence(ctx, verdict, conflicts)

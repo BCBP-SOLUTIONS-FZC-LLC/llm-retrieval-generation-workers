@@ -18,7 +18,8 @@ async def test_ungated_document_completes() -> None:
         assert s.db.facts and s.db.coherence == "consistent" and s.db.minted
         assert s.db.events[-1] == "GenerationCompleted"
         assert s.db.count("fail_run") == 0
-        assert s.db.checkpoints and all(isinstance(n, str) for n, _, _ in s.db.checkpoints)
+        # engine 1.5.0 deletes a completed section's checkpoint, so the workers write none (WA-13)
+        assert s.db.checkpoints == []
 
 
 async def test_gate_approval() -> None:

@@ -84,6 +84,10 @@ def code_for(api: EngineApi, exc: Exception) -> tuple[str, bool]:
         return errors.ERR_INFERENCE, False
     if isinstance(mapped, EngineApiGap | PackOutlineMissing):
         return errors.ERR_INTERNAL, True
+    if isinstance(mapped, ERRORS.ContentIntegrityFailure):
+        # engine 1.4.0: a digest mismatch or a reference outside the tenant prefix. A retry cannot
+        # fix it, so it is non-retryable. It subclasses ``ContentUnavailable``: keep it first.
+        return errors.ERR_INTERNAL, True
     if isinstance(mapped, ERRORS.ContentUnavailable):
         # A failed read of a section's text (``load_section_text``). The engine turns every read
         # failure into this one error, a transient store or database blip included, so it is

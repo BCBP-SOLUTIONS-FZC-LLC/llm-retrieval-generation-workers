@@ -255,12 +255,19 @@ class GenerationActivities:
                 return SectionOutcome(sid, "failed", failure_reason="internal")
             if not await self._api.begin_section(ctx, UUID(sid)):
                 return SectionOutcome(sid, "complete")  # this run already wrote it (WA-5)
-            steps = EngineSectionSteps(self._api, ctx, ref, ctx.input.is_regeneration)
+            steps = EngineSectionSteps(
+                self._api, ctx, ref, ctx.input.is_regeneration, with_facts=job.stage == "stage2"
+            )
             trace: Trace = []
+            outcome: SectionOutcome | None = None
             try:
                 outcome = await run_section_graph(steps, trace)
             finally:
-                await self._checkpoint(ctx, sid, trace)
+                # engine 1.5.0: ``save_section`` deletes the section's checkpoint rows in its own
+                # transaction, so a row written after it would stay for good (WA-13). A completed
+                # section needs none; a gap or a failure keeps its inspection row.
+                if outcome is None or outcome.state != "complete":
+                    await self._checkpoint(ctx, sid, trace)
             total, retried = steps.tokens
             activity_metrics().tokens(job.stage, _tier(ctx), total, retried)
             return outcome

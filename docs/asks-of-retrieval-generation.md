@@ -2,7 +2,7 @@
 
 From `llm-workers`, 2 December 2026. Read against your `origin/main` 7d72479 (engine API 1.3.2, LLD rev 2.170) and your branch `feat/completion-pass-*` at 5f55e2b (engine 1.4.0, LLD rev 2.179). Everything here was read from your code and documents; where I could not verify it, it says so. Finding numbers (FC-n) are in `docs/worker-pool-questions-for-teams.md`.
 
-State of the Worker Pool: 72 of the 85 rules it owns are built and tested (85%); `make ci` 297 passed, 99%; 40 tests on the real engine (re-pinned to `engine-v1.3.2` on 2 December) (Postgres, S3, Valkey, Qdrant). **Status 2 December:** answered in the sibling's `docs/reply-to-worker-pool-asks.md`; the workers are re-pinned to `engine-v1.3.2` (the tag exists). What is still open is marked below.
+State of the Worker Pool: 72 of the 85 rules it owns are built and tested (85%); `make ci` 297 passed, 99%; 40 tests on the real engine (re-pinned to `engine-v1.3.2` on 2 December) (Postgres, S3, Valkey, Qdrant). **Status 2 December:** answered in the sibling's `docs/reply-to-worker-pool-asks.md`; the workers are re-pinned to `engine-v1.5.0` (the tag exists and carries `load_facts`, `ContentIntegrityFailure` and the FC-12 fix). **One new ask: FC-18** (the refiner takes `DocumentFact`, `load_facts` returns `FactView`). What is still open is marked below.
 
 ## 1. Blocking: needs a decision or a fix from you
 

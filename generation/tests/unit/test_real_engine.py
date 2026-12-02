@@ -24,7 +24,7 @@ from llm_workers_generation.activities.engine_api import RagEngineApi
 
 DELEGATED = ["reresolve", "run_state", "begin_stage", "load_pack", "save_outline", "begin_section",
     "save_section", "save_section_gap", "fail_section", "retrieve", "call_model", "verify",
-    "record_facts", "record_coherence", "record_checkpoint", "mint_document_version", "run_extraction",
+    "record_facts", "load_facts", "record_coherence", "record_checkpoint", "mint_document_version", "run_extraction",
     "suspend_for_quota", "complete_run", "fail_run", "translate"]
 
 out = {"mismatch": {}, "missing": [], "gaps": {}}
@@ -109,7 +109,7 @@ def test_every_delegated_function_exists_with_the_parameters_the_adapter_passes(
 
 def test_the_engine_closes_adr_0003_gaps_1_to_5(report) -> None:  # noqa: ANN001
     """The pack fields, ``load_section_text`` and the exported types exist in the installed engine."""
-    assert report["engine_version"] == "1.3.2"
+    assert report["engine_version"] == "1.5.0"
     assert report["gaps"] == {
         "outline_skeletons_in_pack": True,
         "fact_keys_in_pack": True,

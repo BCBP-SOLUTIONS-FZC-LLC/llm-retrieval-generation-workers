@@ -1,6 +1,6 @@
 # LLD to code traceability
 
-LLD rev 0.16 (HLD v0.31; engine 1.3.2 adopted, see ADR-0003 and ADR-0007) (`docs/lld/llm-lld-workers-service.md`). Paths are under `generation/src/llm_workers_generation/`
+LLD rev 0.16 (HLD v0.31; engine 1.5.0 adopted, see ADR-0003 and ADR-0007) (`docs/lld/llm-lld-workers-service.md`). Paths are under `generation/src/llm_workers_generation/`
 (code) and `generation/tests/` (tests). Status: **B** built and tested here, **P** partial, **E** owned by the engine or
 the API service (not verifiable here), **N** not built.
 
@@ -13,7 +13,7 @@ the API service (not verifiable here), **N** not built.
 Of the **85 rules this repository owns** (99 minus 14 owned by the engine or the API): **72 built and tested (85%)**, **9 partial**,
 **4 not built** (WA-13 and WO-4 are other teams'; WR-4 needs them first and then a workers' check; WO-3 is decided not built). Rules are the code-shaped part of the LLD. The operational sections (alerts, SLOs, runbooks, DR
 drill, load test) are built as far as they run without a cluster; see "Sections without rule ids".
-Engine: **1.3.2** is adopted (tag `engine-v1.3.2` on `7d72479`, re-pinned 2 December 2026; ADR-0003 gaps 1 to 5 closed). Gap 6 (the engine's metrics identity) is in the tag; adopting it here is open (WOQ-22). The IAM and profile errors are mapped (LLD §4.4).
+Engine: **1.5.0** is adopted (tag `engine-v1.5.0` on `7da36b0`, re-pinned 2 December 2026; ADR-0003 gaps 1 to 5 closed). Gap 6 (the engine's metrics identity) is in the tag; adopting it here is open (WOQ-22). The IAM and profile errors are mapped (LLD §4.4).
 
 ## Rules
 
@@ -32,7 +32,7 @@ Engine: **1.3.2** is adopted (tag `engine-v1.3.2` on `7d72479`, re-pinned 2 Dece
 | ID | St | Where | Test |
 |---|---|---|---|
 | WB-1 | B | `activities/engine_api.py` | `test_architecture::wb1` |
-| WB-2 pin an exact version | B | `generation/pyproject.toml` pins the annotated tag `engine-v1.3.2` (locked at `7d72479`) | `unit/test_engine_contract.py` (the snapshot is byte-equal to the tag's) |
+| WB-2 pin an exact version | B | `generation/pyproject.toml` pins the annotated tag `engine-v1.5.0` (locked at `7da36b0`) | `unit/test_engine_contract.py` (the snapshot is byte-equal to the tag's) |
 | WB-3 additive changes, 60-day window | E | engine policy | |
 | WB-4 snapshot contract test, both repos | B (this repo's half) | | `unit/test_engine_contract.py`, `unit/test_real_engine.py` |
 | WB-5 no content to the workflow | B | `types.py` | `unit/test_types_and_payloads.py`, `security/` |
@@ -81,7 +81,7 @@ non-determinism that must fail). Code: `workflows/*` (workflow time only, every 
 | WA-10 a death re-runs the activity | B: no resumable checkpoint exists |
 | WA-11 checkpoint holds no text | B: `unit/test_graph.py` |
 | WA-12 retry ceiling of two | B: `test_graph.py`, `workflow/::weak_verification...` |
-| WA-13 sweep checkpoints | N: **owner: the engine and the API** (the sweep is theirs; nothing to build here) |
+| WA-13 sweep checkpoints | N: **owner: the engine and the API.** Engine 1.5.0 deletes a section's checkpoint rows in `save_section`; an age sweep removes the rest. The workers write a checkpoint only for a section that does not complete (`test_write_section_returns_identifiers_only`, `test_a_gap_keeps_its_inspection_checkpoint`, `test_w_facts_and_conflicts_do_not_pile_up_and_a_checkpoint_is_an_append`) |
 | WA-15 clean rollback on cancel | B: `CancelledError` passes through `_guard` (the rollback is the engine's); `unit/test_names_and_order.py` |
 | WA-17 quota is a result everywhere | B: `::quota_is_a_result_in_every_model_calling_activity`, `workflow/` quota tests |
 | WA-18 no LangGraph checkpointer | B: `test_graph.py`, `test_architecture` |
@@ -139,7 +139,7 @@ pollers, it does not stop them). WO-3 N (decided not built, WOQ-16; **closed by 
 | 5.1, 14.3 | mTLS client cert from mounted files, system trust | B (`worker.py::_tls`); issuer and namespace names are other teams' (PL-7, PL-9); IAM has no part (IA-1 closed) |
 | 5.2 | names and ids | B |
 | 5.6 | timeouts, heartbeats, retries | B (`tuning.py`, `workflows/_common.py`) |
-| 6.1 to 6.3 | the three workflows, LW-5 | B for the workflow logic, **except stage 2 does not receive the facts as context**: the engine has no read of `document_facts` (only `record_facts`), and a fact may not travel through Temporal history, so only `coherence_pass` uses them (ADR-0003 gap 7, WOQ-23); engine 1.1.0 supplies the outline, facts and coherence inputs (ADR-0003). The pack keys are an assumed Tender contract |
+| 6.1 to 6.3 | the three workflows, LW-5 | B for the workflow logic. **Stage 2 now receives the facts** (engine 1.5.0 `load_facts`, `test_stage_2_gets_the_established_facts_and_stage_1_does_not`, `test_w_load_facts_returns_the_current_facts_only_and_refuses_a_terminal_run`); `refine_instruction` still gets none (FC-18). The pack keys are an assumed Tender contract |
 | 6.4 | regeneration | B: workflow path built and tested; instruction refinement reads `load_section_text` (ADR-0003; a read failure is retryable and bounded) |
 | 7.2 | the 15 activities | 15 built and tested against the fake engine; on the real engine through the adapter and Temporal: `run_state`, `begin_stage`, `check_scope`, `outline`, `write_section`, `capture_facts`, `coherence_pass`, `mint_document_version`, `complete_run`, `fail_run`, `fail_section`, `suspend_for_quota` the slot pair, **`reresolve`, `retrieve` and `run_extraction`** (Qdrant, the corpus and the Gateway's HTTP interface seeded in the harness; only the drafting model call and verification are stand-ins). Extraction found FC-12: the worker's database login cannot run it (a `FOR SHARE` needs UPDATE) |
 | 9.1 | quota suspend and resume | B; the 30-day failure is recorded (engine 1.1.0 has `suspended -> failed`; `test_suspension_timeout_records_a_failure_from_suspended`) |
@@ -162,8 +162,8 @@ pollers, it does not stop them). WO-3 N (decided not built, WOQ-16; **closed by 
 | 17.4, 17.5 | rollout, rollback | B as documents (`runbooks/worker-rollout.md`, `worker-rollback.md`); config in the chart; never run on a cluster |
 | 17.6 | DR drill | P: the procedure is written (`runbooks/disaster-recovery-drill.md`); **the drill itself needs a cluster and a backup and has never been run** |
 | 17.7 | pipeline | B: `ci.yml` runs on every pull request (quality, tests with the coverage gate, real engine, image build, smoke, Trivy); green on PRs #2 and #3. `engine-bump.yml` (the scheduled bump PR, LLD §4.6) is written and linted with `actionlint` and **never run** (needs the secret `ENGINE_BUMP_TOKEN`). The deploy gate and image publishing are planned (VERSIONING.md) |
-| 18.1 | unit, workflow, replay, architecture, contract | B; 99% coverage (297 passed, none skipped, `make ci` on engine 1.3.2, 2 December 2026; the replay fixtures run) |
-| 18.1 | integration on real Postgres | **B** for what runs without a cluster: `make real-engine-test` (40 tests, on the real engine 1.3.2; Docker, a CI job, not in `make ci`) runs the workers' adapter, activities and workflows against the real engine 1.3.2 on throwaway Postgres 18, an S3 emulator (floci), Valkey and Qdrant; Tender, IAM and the Gateway are HTTP stubs. It covers every engine write and its idempotency, tenant isolation of reads and writes, the freeze pause, the IAM `404` and the quota suspension on real rows, and **a whole document through Temporal on a dev server to `complete`** (`test_document_on_the_real_engine.py`). **Stand-ins, named:** the drafting model call and verification are replaced at the workers' own port; the Gateway's HTTP side is a stub (constant embeddings, canned rerank, refiner and extract answers), so this proves plumbing, not retrieval quality. The corpus and Qdrant seeds follow the engine's own placement and the sibling's tests, which are the engine's assumptions about Ingestion, not Ingestion's index. Not run: load at scale, a cluster |
+| 18.1 | unit, workflow, replay, architecture, contract | B; 99% coverage (301 passed, none skipped, `make ci` on engine 1.5.0, 2 December 2026; the replay fixtures run) |
+| 18.1 | integration on real Postgres | **B** for what runs without a cluster: `make real-engine-test` (41 tests, on the real engine 1.5.0; Docker, a CI job, not in `make ci`) runs the workers' adapter, activities and workflows against the real engine 1.5.0 on throwaway Postgres 18, an S3 emulator (floci), Valkey and Qdrant; Tender, IAM and the Gateway are HTTP stubs. It covers every engine write and its idempotency, tenant isolation of reads and writes, the freeze pause, the IAM `404` and the quota suspension on real rows, and **a whole document through Temporal on a dev server to `complete`** (`test_document_on_the_real_engine.py`). **Stand-ins, named:** the drafting model call and verification are replaced at the workers' own port; the Gateway's HTTP side is a stub (constant embeddings, canned rerank, refiner and extract answers), so this proves plumbing, not retrieval quality. The corpus and Qdrant seeds follow the engine's own placement and the sibling's tests, which are the engine's assumptions about Ingestion, not Ingestion's index. Not run: load at scale, a cluster |
 | 18.7 | failure injection | P: the cases that fit the fake (quota per phase, Gateway outage, residency, scope, purge, cancel in stage 2, lost signals, breaker); a worker dying mid-section and being replaced (`workflow/test_resilience_and_load.py`, test server, fake engine), a stage and a terminal write failing and recovering, and many documents at once are B; DB read-only, S3 and Temporal restarts, and kill-a-worker on a real cluster are N |
 | 18.8 | security tests | P: canary, codec; two-tenant isolation B on real Postgres for the section read and for the section writes (`real_engine/`), N for retrieval and fact queries |
 | 19 | slices 1 to 6 | logic built; slices 7 and 8 partial |
@@ -171,7 +171,7 @@ pollers, it does not stop them). WO-3 N (decided not built, WOQ-16; **closed by 
 ## What is left (2026-12-01)
 The goal set by the owner: the service is 100% built before infrastructure exists. **Everything that runs without a cluster, a peer's deployment or the engine tag is built.** What remains, by who holds it:
 
-1. **Engine re-pin: DONE on 2 December 2026.** The pin is `engine-v1.3.2` (on `7d72479`); the staged change (the seven new errors, the bounded wait for `TenantAccessSuspended`, the contract file, the fake, the real-engine tests) is applied and passes. **Next tag** (1.4.0 and 1.5.0 on the sibling's branches, untagged): `ContentIntegrityFailure` mapping, `load_facts` for stage 2 (WOQ-23), the FC-12 fix; keep the harness grant until it. Engine metrics adoption (WOQ-22) is decided: not now.
+1. **Engine re-pin: DONE on 2 December 2026, to `engine-v1.5.0`** (on `7da36b0`; before that `engine-v1.3.2`). The staged change (the seven new errors, the bounded wait for `TenantAccessSuspended`, the contract file, the fake, the real-engine tests) is applied and passes. `ContentIntegrityFailure` is mapped non-retryable, stage 2 receives the facts (WOQ-23 closed), the FC-12 harness grant is dropped, and a completed section writes no checkpoint (the engine deletes them). **Still open:** FC-18 (the refiner takes `DocumentFact`, `load_facts` returns `FactView`). Engine metrics adoption (WOQ-22) is decided: not now.
 2. **Decisions: all taken, 1 December, on the advisor's recommendation (the tech lead delegated them):** WOQ-20 (600 s, then `fail_run(tenant_suspended)`), WOQ-21 (the staged mapping, no new reason), WOQ-22 (not now: `enable_metrics=False`; revisit at the next engine tag), LLM-9 (no change on the workers' side). **Open asks:** WOQ-23 (the engine has no read of a run's facts, so stage 2 gets none) and FC-1 to FC-12 in `docs/worker-pool-questions-for-teams.md`.
 3. **The API's:** per their `origin/main` 7d72479 the zombie sweep (an alert, rev 2.165), regeneration-start recovery (rev 2.156) and plan refusal (rev 2.156) are built; what is left is the queue `membership-rag-q` (infrastructure) and the search attributes at start (FC-2). The `engine-bump.yml` schedule is off on purpose until a tag newer than the pin is the one wanted.
 4. **Needs infrastructure or a peer's deployment:** cluster apply, Worker Versioning (PL-6), network policy labels (PL-3), the Istio sidecar, the DR drill, the load run and the SLO calibration (and the burn-rate alerts that follow), `ci.yml` and `engine-bump.yml` first runs, image publishing, a real Gateway for the shedding thresholds, IAM and Tender deployments, the Tender LLD (profile body).

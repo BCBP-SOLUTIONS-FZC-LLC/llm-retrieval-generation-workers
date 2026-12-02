@@ -203,3 +203,13 @@ Their commit is local; the file is read, not yet pushed. Verified: the tag `engi
 
 Our answers to their three questions: a read of a terminal run in `load_facts` may stay refused (the workers read facts only inside a live run); yes to `SecretStr`; yes to building the checkpoint delete at completion. After their PR #28 merges we diff `reply-to-tender-llm-generation-and-retrieval.md` against our edits.
 
+## Engine 1.5.0 (re-pinned 2 December 2026)
+
+| # | To | Finding | Ask |
+|---|---|---|---|
+| FC-18 | Engine team | `refine_instruction(..., facts: Sequence[DocumentFact])` reads `f.superseded_at` (`refiner.py:90`) and, when an instruction contradicts a fact, `fact.established_by_section_id` (`domain/generation/instruction.py:123`). `load_facts` returns `FactView(fact_key, value)`, which has neither, so the workers cannot pass the facts to the refiner (an `AttributeError`, or a conflict record with no section). Stage 2's prompt does get them (`compose_prompt`'s `user_context`) | Make `refine_instruction` accept `FactView`, or make `load_facts` return the richer type (with `established_by_section_id`). The workers then pass them |
+| FC-12 | Engine team | **Closed in 1.5.0** (the tender gate takes no row lock) | The workers dropped the harness grant; the extraction test stays and passes |
+| FC-4 / WOQ-23 | Engine team | **Closed** for stage 2 (`load_facts`); the refiner is FC-18 | |
+| WA-13 | Engine team | Engine 1.5.0 deletes a section's checkpoint rows in `save_section`. The workers' checkpoint is written after the section is saved, so it would stay: **the workers now write one only for a section that does not complete** | Confirm that a completed section needs no inspection row |
+| `PRINCIPAL_HASH_SALT` | Engine team | A `SecretStr` now, no API change | Provision it in `llm-workers-secrets`, equal to the API pods' value |
+

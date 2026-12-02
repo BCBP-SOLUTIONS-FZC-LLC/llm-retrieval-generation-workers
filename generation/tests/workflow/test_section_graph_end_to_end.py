@@ -47,16 +47,8 @@ async def test_the_graph_runs_every_node_and_reaches_save_section() -> None:
     assert outcome.state == "complete" and outcome.failure_reason is None
     assert db.count("save_section") == 1 and db.count("fail_section") == 0
     assert db.count("call_model:2") == 1  # one draft
-    assert [n for n, _, _ in db.checkpoints] == [
-        "reresolve",
-        "retrieve",
-        "refine",
-        "compose",
-        "draft",
-        "verify",
-        "save",
-    ]  # the names, timings and attempt numbers the checkpoint row holds
-    assert CANARY not in repr(db.checkpoints)  # no text in the inspection row (WA-18)
+    # engine 1.5.0 deletes a completed section's checkpoint rows, so the workers write none (WA-13)
+    assert db.checkpoints == []
     assert next(x for x in db.sections if x["ref"] == "2")["state"] == "complete"
 
 
@@ -84,3 +76,13 @@ async def test_an_unexpected_error_in_a_node_ends_as_a_recorded_internal_failure
     assert db.count("save_section") == 0 and db.count("fail_section") == 1
     assert next(x for x in db.sections if x["ref"] == "2")["state"] == "failed"
     assert CANARY not in repr(outcome)  # the message of the cause travels nowhere
+
+
+async def test_a_gap_keeps_a_checkpoint_of_node_names_and_no_text() -> None:
+    """The inspection row (WA-11, WA-18) is written for a section that does not complete."""
+    db = section_db(**{"retrieve:scope": ["insufficient", "insufficient"]})
+    async with stack(db) as s:
+        outcome = await run_section(s, db)
+    assert outcome.state == "gap"
+    assert [n for n, _, _ in db.checkpoints][:2] == ["reresolve", "retrieve"]
+    assert CANARY not in repr(db.checkpoints)  # no text in the inspection row (WA-18)

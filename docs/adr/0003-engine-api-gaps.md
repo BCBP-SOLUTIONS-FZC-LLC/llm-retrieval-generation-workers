@@ -38,7 +38,7 @@ default and every run ends "outline missing". The engine side rewrites its codec
 test's Tender stand-in was built to the engine's own shape, so it could not have caught this, and changes when the engine side
 sends the exact flat shape.
 
-**Gap 7 (open, found in the full check of 1 December 2026): the engine has no read of a run's facts.** `record_facts` writes `document_facts`, but no export reads them back, and the workers may not carry a fact through Temporal history (WS-6). So stage 2 cannot receive "the facts as context" (LLD §6.1) and `refine_instruction` is called with `facts=()`; only `coherence_pass` compares them, after the sections are written. **Update 2 December 2026:** built by the sibling in engine 1.5.0 (committed locally, not pushed, not tagged): current facts only, read-only, `RunGone` for another tenant's run, `RunTerminal` for a terminal run. Ask of the engine team (done): export `load_facts(ctx)`; then the section graph passes them to `compose_prompt` and `refine_instruction` (WOQ-23).
+**Gap 7 (closed 2 December 2026 by engine 1.5.0, found in the full check of 1 December): the engine had no read of a run's facts.** `load_facts(ctx) -> Sequence[FactView]` now returns the current facts (superseded excluded, read-only, no lock; `RunGone`, `RunTerminal`). Stage 2 receives them in its prompt context (WOQ-23, closed). **Residual (FC-18):** `refine_instruction` takes `DocumentFact` objects (`superseded_at`, and `established_by_section_id` for a conflict) that `FactView` does not carry, so the refiner is still given none; the ask is for the engine to accept `FactView` or return the richer type.
 
 ## What was removed in the adoption
 

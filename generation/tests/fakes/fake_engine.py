@@ -30,7 +30,7 @@ from rag.domain.generation.run import RUN_TRANSITIONS  # the real engine's run s
 from rag.domain.shared.enums import RunStatus
 
 CANARY = "CANARY-7f3a9c-DO-NOT-LEAK"
-ENGINE_API_VERSION = "1.3.2"
+ENGINE_API_VERSION = "1.5.0"
 
 
 # -- the engine's typed errors (rag/engine/errors.py) ----------------------------------------------
@@ -82,6 +82,13 @@ class ContentUnavailable(EngineError):  # noqa: N818
 
     def __init__(self) -> None:
         super().__init__("content_unavailable")
+
+
+class ContentIntegrityFailure(ContentUnavailable):  # noqa: N818
+    """Engine 1.4.0: a digest mismatch or a reference outside the tenant prefix. Permanent."""
+
+    def __init__(self) -> None:
+        EngineError.__init__(self, "content_integrity_failure")
 
 
 class IamUnavailable(EngineError):  # noqa: N818
@@ -599,6 +606,16 @@ class FakeEngineApi:
             raise RunTerminal
         d.facts = [(f.fact_key, f.value) for f in facts]
         return len(facts)
+
+    async def load_facts(self, ctx: Any) -> list[Any]:
+        """Engine 1.5.0: the current facts (superseded excluded), like ``record_facts`` refused on a terminal run."""
+        from llm_models.workers import FactView
+
+        d = self._row()
+        if d.terminal:
+            raise RunTerminal
+        d.calls["load_facts"] = d.calls.get("load_facts", 0) + 1
+        return [FactView(k, v) for k, v in d.facts]
 
     async def record_coherence(self, ctx: Any, verdict: str, conflicts: list[Any]) -> Any:
         d = self._row()
