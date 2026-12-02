@@ -6,13 +6,13 @@
 |---|---|
 | Document type | Low-Level Design (LLD) |
 | Service | `llm-workers` (the Worker Pool: the generation and extraction deployment) |
-| Revision | **0.15**, 2026-11-30. Supersedes rev 0.14, rev 0.13, rev 0.12, rev 0.11, rev 0.10, rev 0.9, rev 0.8, rev 0.7, rev 0.6 and rev 0.5 (2026-11-26), rev 0.4 and rev 0.3 (2026-11-25), rev 0.2 (2026-11-23) and rev 0.1 (2026-11-18). Draft 2 for TL review |
+| Revision | **0.16**, 2026-12-01. Supersedes rev 0.15, rev 0.14, rev 0.13, rev 0.12, rev 0.11, rev 0.10, rev 0.9, rev 0.8, rev 0.7, rev 0.6 and rev 0.5 (2026-11-26), rev 0.4 and rev 0.3 (2026-11-25), rev 0.2 (2026-11-23) and rev 0.1 (2026-11-18). Draft 2 for TL review |
 | Base HLD | `LLM Service High-Level Design` v0.31, 2026-11-25 (§5.4 LLM Worker Pool, §4 data and write authority, §5.7 shared infrastructure). Rev 0.1 cited v0.27. §5.4 and §5.7 were re-read against v0.29 for this draft: the queue kinds, the `llm-generation` namespace and the repository table are as this document cites them. H-7 is decided: the HLD diff from v0.29 to v0.30 changes only the §18.2 repository name, and v0.31 changes only the progress sections, which D-19 already records. Rev 0.5 is based on v0.31 |
-| Sibling LLDs | `llm-lld-retrieval-generation-service.md` (rev 2.144): owns the run and section tables, the routes that start and signal runs, the event catalogue and the engine this service calls. `llm-lld-ingestion-service.md` (separate author): owns the ingestion and re-index workflows, which are **not** in this document |
+| Sibling LLDs | `llm-lld-retrieval-generation-service.md` (rev 2.144 when this was written; read at rev 2.170 on 1 December): owns the run and section tables, the routes that start and signal runs, the event catalogue and the engine this service calls. `llm-lld-ingestion-service.md` (separate author): owns the ingestion and re-index workflows, which are **not** in this document |
 | Upstream designs | Tender HLD (Domain Profiles, outline skeletons), IAM HLD (identity and memberships), Workflow Engine HLD and `execution_service.md` (the Temporal cluster, an infrastructure dependency only) |
 | Language and runtime | Python 3.15 (inside the HLD's "3.12 or newer" baseline), Temporal Python SDK, LangGraph OSS as an in-process library |
-| Deployment stage | Design only for `llm-workers`: no code, no environment. **The engine this service imports is built and merged** in the Retrieval & Generation repository (`rag.engine` 1.1.0, §4.7) |
-| Status | **Draft 2 for TL review.** Not signed off. Every decision marked *LLD decision* is new here and is not carried by the HLD. Items other teams have not yet answered are in **§20.3** and are marked inline where they change the design |
+| Deployment stage | Built for everything that runs without infrastructure (rev 0.16); never deployed, no environment yet. **The engine this service imports is built and merged** in the Retrieval & Generation repository (`rag.engine` 1.3.2, tag `engine-v1.3.2`, §4.7) |
+| Status | **Draft for TL review; the TL delegated decisions WOQ-20 to WOQ-22 to the advisor on 1 December.** Not signed off. Every decision marked *LLD decision* is new here and is not carried by the HLD. Items other teams have not yet answered are in **§20.3** and are marked inline where they change the design |
 
 > **Scope note.** This document specifies one deployable: the generation and extraction side of the HLD's Worker Pool. It refines HLD §5.4 and the contracts in the Retrieval & Generation LLD §9 into an implementable design. It does not restate either. Where this document and the HLD disagree, the disagreement is **recorded in §20.1** and not silently resolved. The HLD remains authoritative until a flagged item is signed off. Where this document decides something the HLD leaves open, the decision is marked *LLD decision* inline and listed in §21.
 >
@@ -309,7 +309,7 @@ One worker process polls **one work queue** (kind and tier, §5.3) and runs both
 
 ### 4.2 The public API (version 1)
 
-Everything below is importable from `rag.engine`. Nothing else in the Retrieval & Generation repository is public. **This is built and merged** (engine API 1.1.0, `engine_api_v1.json`, §4.7). The signatures are the merged code's. They are this service's proposal until `llm-workers` slice 1 confirms them against a real worker (§19).
+Everything below is importable from `rag.engine`. Nothing else in the Retrieval & Generation repository is public. **This is built and merged** (engine API 1.3.2, `engine_api_v1.json`, §4.7). The signatures are the merged code's. They are this service's proposal until `llm-workers` slice 1 confirms them against a real worker (§19).
 
 Every function takes a `RunContext` (the run input and the engine's services) and runs as `rag_activity`. The table is abbreviated: `src/rag/engine/engine_api_v1.json` is the authority for every signature.
 
@@ -341,7 +341,7 @@ Every function takes a `RunContext` (the run input and the engine's services) an
 | `complete_run(ctx, minted)` | `generating` to `complete`, sets the artefact's current version, publishes `GenerationCompleted` with `sections_failed` and `sections_gap`. Takes the `MintedVersion` that `mint_document_version` returned | run, artefact | yes |
 | `fail_run(ctx, reason, stage=)` | `failed` with the reason and `failed_at_stage`, publishes `GenerationFailed` and an audit entry, once. Guarded on the run's status inside the transaction (G-13) | run, artefact | yes |
 | `translate(exc)` | Maps a domain or Gateway error to one of the engine's typed errors (§4.4) | none | yes |
-| `gateway_context(ctx, section_ref=, attempt=)` | The routing context for a Gateway call: tenant, plan, residency, trace and correlation id | none | yes |
+| `gateway_context(ctx, section_ref=, attempt=)` (engine 1.4.0 on the API's branch adds `capability=""`, sent only by extraction; engine-internal, the workers do not call it) | The routing context for a Gateway call: tenant, plan, residency, trace and correlation id | none | yes |
 
 Every write function takes the run's row `FOR UPDATE`, applies the domain state machine, and publishes its event **inside its own transaction** (the sibling LLD's rule that a state change and its event share one). `llm-workers` never publishes an event directly.
 
@@ -378,14 +378,26 @@ The engine raises its own typed errors and knows nothing of Temporal. Every mess
 | `ResidencyRefused` | `ApplicationError` type `ResidencyDenied` | never | `fail_run(residency_capacity)` |
 | `SchemaViolation` | `ApplicationError` type `SchemaViolation` | never | `fail_run(schema_violation)` |
 | `InferenceUnavailable`, Gateway deadline | `ApplicationError` (retryable) | up to the activity's attempts | Then `fail_section`, or `fail_run(inference_unavailable)` for a foundation section or an extraction (§6.1, LW-5) |
-| Store unwritable, S3 or database failure | `ApplicationError` (retryable) | up to the activity's attempts | Then `fail_run(artefact_store_unwritable)` |
-| `ContentUnavailable` (a failed read of a section's text by `load_section_text`, any cause) | `ApplicationError` type `Internal`, content-free | up to the activity's attempts | Then `fail_section`, or `fail_run(internal)` for a foundation section, facts or coherence. The engine turns every read failure into this one error, a transient blip included, so it is retried and bounded: a blip does not fail the section (ADR-0003) |
+| Store unwritable, S3 or database failure | `ApplicationError` (retryable) | up to the activity's attempts | Then the section closes `failed` (LW-5). A failed foundation section, or the poison breaker, ends the run with that section's reason (`internal` unless it is one of the enum's); the workers never end a run `artefact_store_unwritable` themselves |
+| `ContentIntegrityFailure` (engine 1.4.0 on the API's branch, unmerged and untagged: a subclass of `ContentUnavailable`, a digest mismatch or a reference outside the tenant prefix; **planned, mapped at the re-pin, not built**) | `ApplicationError` type `Internal`, content-free, **non-retryable** (a retry cannot fix it) | none | The section closes `failed` at once; a foundation, facts or coherence step ends the run `internal`. It must be matched **before** `ContentUnavailable`, which it subclasses |
+| `ContentUnavailable` (a failed read of a section's text by `load_section_text`, any other cause) | `ApplicationError` type `Internal`, content-free | up to the activity's attempts | Then `fail_section`, or `fail_run(internal)` for a foundation section, facts or coherence. The engine turns every read failure into this one error, a transient blip included, so it is retried and bounded: a blip does not fail the section (ADR-0003) |
 | **`RunGone`** (the row no longer exists) | **A normal result**: `skipped_terminal = true`, and the wrapper counts it separately (`llm_workers_run_gone_total`) | never | The workflow **ends quietly**: a metric, no page, nothing to write on (P0-6, §9.5) |
 | **`RunTerminal`** (the run is already `complete`, `failed` or `cancelled`) | **A normal result**: `skipped_terminal = true` | never | The workflow stops. The API service or a purge got there first and its outcome stands (WB-6) |
 | `NothingToMint` | `ApplicationError` type `NothingToMint` | never | `fail_run(internal)`: every section ended without a version |
 | Anything else | `ApplicationError` (retryable) | up to the attempts | Then `fail_run(internal)` |
 
-**Planned (the engine's next tag, not built; chosen by the engine side on 30 November 2026):** `IamUnavailable` (an I-8 or TAC-4 `5xx`, timeout or unreachable), `IamRefused` (`400`, `401`, `403`), `TenantAccessSuspended` (`subscription_status` `suspended`; not a pause by itself), `TenantInactive` (`trial_expired` or `offboarded`, terminal) and `TenantReadOnly` (`read_only`), raised from `reresolve` and `retrieve`; a suspended membership and `404 member_not_found` stay `ScopeRevoked`. Proposed worker rows when the tag exists: `IamUnavailable` retryable and bounded, never read as "not a member"; `IamRefused` never retried, `fail_run(internal)` and an alert; `TenantReadOnly` terminal; `TenantInactive` terminal; **`TenantAccessSuspended` is retried with backoff, bounded past the I-8 cache (about 10 minutes), and the run enters the suspended wait only when its row says `suspended`** (the row is the only pause state; I-8 is cached up to 300 s, so the error can arrive while the row says `generating`). What happens after the bound is open (recommended: `fail_run(tenant_suspended)`). A new failure reason would need the sibling enum and a migration. The test that enumerates the engine's errors fails until each is mapped. Also planned: `ProfileVersionNotFound` (`profile_version_not_found`; a pinned profile version Tender cannot find; terminal, no retry), next to the retryable `ProfileUnavailable`. `engine-v1.2.0` is cut by the engine side but not pushed; no re-pin until they send the confirmed tag.
+**Engine 1.3.x errors (decided, built and tested; the pin is the tag `engine-v1.3.2`, re-pinned 2 December 2026).** It was first built against `ee759e0` (engine API 1.3.1) before any tag existed. Engine 1.3.0 and 1.3.1 add `IamUnavailable` (an I-8 or TAC-4 `5xx`, timeout or unreachable), `IamRefused` (`400`, `401`, `403`), `TenantAccessSuspended` (`subscription_status` `suspended`; not a pause by itself), `TenantInactive` (`trial_expired` or `offboarded`), `TenantReadOnly` (`read_only`), `ProfileUnavailable` (Tender outage) and `ProfileVersionNotFound` (a pinned profile version Tender cannot find). A suspended membership and `404 member_not_found` stay `ScopeRevoked`. The enum of run failure reasons is the sibling's, so these map onto its existing reasons (a new reason is a decision for the API owner, WOQ-21):
+
+| Engine error | Activity result | Retry | Run effect |
+|---|---|---|---|
+| `IamUnavailable` | `ApplicationError` type `IamUnavailable` | up to the activity's attempts; never read as "not a member" | Then `fail_section`, or `fail_run(internal)` |
+| `IamRefused` | type `IamRefused` | never | `fail_run(internal)`; `llm_workers_activity_failures_total{error_type="IamRefused"}` is the alert signal (a configuration or contract fault) |
+| `TenantAccessSuspended` | A pausable activity whose row says `suspended`/`tenant_suspended` returns the pause (`quota_suspended`). Otherwise type `TenantAccessSuspended`, non-retryable at the activity | The **workflow** asks again with a backoff (15 s doubling to 60 s) for `TENANT_ACCESS_GRACE_SECONDS` (600), longer than IAM's 330 s cache (300 s plus 30 s jitter). The error can arrive while the row still says `generating`: before the API has paused the run, and again after a reactivation | Then `fail_run(tenant_suspended)`; a section closes failed with `tenant_suspended`, which ends the run (WOQ-20) |
+| `TenantInactive`, `TenantReadOnly` | type `TenantInactive` or `TenantReadOnly` | never | `fail_run(scope_revoked)`: the tenant can no longer be served, and the enum has no closer reason (WOQ-21) |
+| `ProfileUnavailable` | type `ProfileUnavailable` | up to the attempts. A Tender outage is a retry, never the default profile | Then `fail_section`, or `fail_run(internal)` |
+| `ProfileVersionNotFound` | type `ProfileVersionNotFound` | never (a published version is never removed) | `fail_run(internal)` and an alert |
+
+The test that enumerates the engine's errors fails until each is mapped (`test_engine_contract.py`). The engine also reads `domain` from the run input (a known field since 1.3.1) and sends `x-payer` on every Gateway call (1.3.1). The pinned `engine-v1.3.2` sends `x-payer` on every Gateway call; the re-pin of 2 December 2026 met the billing prerequisite for the API's usage feed (FC-16). A run-input key it does not know, such as `dedicated_queue`, is kept in `extras` and ignored (1.3.2 makes it known).
 
 The run's failure reasons are the sibling enum: `internal`, `inference_unavailable`, `artefact_store_unwritable`, `quota_exhausted`, `scope_revoked`, `residency_capacity`, `gate_expired`, `schema_violation` and **`tenant_suspended`** (added by the review's P0-6, migration 0006). Non-retryable are the three the HLD names (schema validation, quota denial, residency denial, `WP-8`) plus `ScopeRevoked`.
 
@@ -418,7 +430,7 @@ The review's seven slice-0 items and the engine facade are **built and merged** 
 | 3 | Migration `0006`: `tenant_suspended` reason, `generation_runs.suspended_at`, a column-limited `rag_sweeper` grant, a trigger-guarded `DELETE` of a pending section for `rag_activity` | Done |
 | 4 | `sections_failed` and `sections_gap` on `GenerationCompleted` | Done (additive schema change, generated specs updated) |
 | 5 | Six task queues, a shared `ENTERPRISE_PLANS`, mTLS settings, `TEMPORAL_NAMESPACE` required outside local, dev and test | Done. `TEMPORAL_TLS_CA_PATH` is already gone (WE-3, IA-1), and the namespace names come from PL-9 |
-| 6 | `rag.engine` (public API 1.1.0), `rag.engine.bootstrap`, `llm_models.workers` with a decode test on a stored run input | Done |
+| 6 | `rag.engine` (public API 1.3.2), `rag.engine.bootstrap`, `llm_models.workers` with a decode test on a stored run input | Done |
 | 7 | A tender or tenant purge sends a best-effort `cancel` to live workflows before deleting rows | Done |
 | 8 | W-8 accepts a `generating` run, so the disaster-recovery path covers it | Done |
 | 9 | The queue selector and `x-correlation-id = run:section:attempt` on every worker Gateway call | Done |
@@ -447,7 +459,7 @@ What this service owns in Temporal:
 - Its task queues and the worker processes that poll them.
 - The workflow, signal and activity names (§5.2).
 - Its worker build and deployment names (§5.5).
-- The search attributes it sets on its own workflows, once the operator registers them (PL-8). Where they are not registered the workflows run without them and the operator commands (§15.7) read the tables instead.
+- The search attributes on its workflows (PL-8). **Nobody sets them today:** the API's start call sets none and the workers do not upsert any (an upsert of an unregistered attribute fails the workflow task, so it waits for PL-8). `list_live_runs` (WO-1) therefore returns nothing until they are registered and set; its fallback to the tables is not built.
 
 Workers run in the `llm-workers` Kubernetes namespace with their own resource quota and RBAC (HLD §5.7).
 
@@ -535,8 +547,8 @@ Starting values, set against the 3-minute section target and tuned in the load t
 | `outline` | work | 300 s | 30 s | 3 | as above | scope |
 | `capture_facts` | work | 300 s | 30 s | 3 | as above | schema, scope |
 | `coherence_pass` | work | 300 s | 30 s | 3 | as above | scope |
-| Run-state writes (`begin_stage`, `suspend_for_quota`, `complete_run`, `fail_run`, `fail_section`, `save_outline`, `mint_document_version`) | **control** | 30 s | none | 5 | 1 s, doubling, cap 10 s | none |
-| `check_scope`, `run_state` | **control** | 30 s | none | 3 | 1 s | scope |
+| Run-state writes (`begin_stage`, `suspend_for_quota`, `complete_run`, `fail_run`, `fail_section`, `mint_document_version`) | **control** | 30 s | none | 5 | 1 s, doubling, cap 10 s | none |
+| `check_scope`, `run_state` | **control** | 30 s | none | no cap, inside a 3600 s window (rev 0.10: a read must outlast a database blip) | 1 s, doubling, cap 10 s | scope |
 
 Every activity is scheduled with **cancellation type `TRY_CANCEL`** (WW-5). A long activity heartbeats, and a heartbeat carries the cancellation to it.
 
@@ -567,6 +579,7 @@ GenerationWorkflowInput {
   artefact_id, generation_run_id
   capability, target_ref, requested_mode
   plan, residency_mode
+  domain           // optional: the Domain key the request named; the profile is read for it (engine 1.3.x)
   domain_profile_version, language_pack_version      // pinned for the run (ASYNC-3)
   scope_seed { tender_id, collection_ids[], collection_types[] }   // a seed, never an authority (ASYNC-6)
   kind             "document" | "extraction"
@@ -574,7 +587,7 @@ GenerationWorkflowInput {
   origin           "original" | "regeneration"
   base_version_id  // regeneration only
   instruction_ref  // regeneration only: the run's own id. The reviewer's words are NOT here (P0-4)
-  extras           // extraction only (schema_ref, trigger_document_version_id), flattened at the top level
+  extras           // further top-level keys: schema_ref, trigger_document_version_id (extraction); from the API's branch (rev 2.178, unmerged) regime and structure, person-set strings, FC-14. dedicated_queue is a known key of the plain type, stored only, never read here
   recipients[ {kind, id} ]                              // echoed on every event (LD-83); omitted when empty
   // NO departments and NO roles: both are re-read per section (ASYNC-11)
 }
@@ -819,7 +832,7 @@ The API service writes the run row in one transaction and raises the signal **af
 |---|---|---|---|---|
 | `approve_outline` | `{outline_version}` | W-3 | `generating`, `outline_state = approved`, `current_stage = stage1` | Leaves the wait and continues to `check_scope` and stage 1 |
 | `revise_outline` | `{outline_version, sections: [{ref, type}]}` | W-4 | `outline_building`, `outline_state = revising`, `outline_version` already incremented | Loops to the outline phase with the edited outline. The outline activity moves `revising` to `building` to `ready` and replaces the pending section rows |
-| `cancel` | `{reason}` | W-5, a tender or tenant purge (best effort, before the rows are deleted), and best effort after a `scope_revoked` end | `cancelled` (or `failed` with `scope_revoked`), in-flight sections already closed (`AS-8`); or the row is about to be deleted | Stops, cancels children, ends **without writing the run** (§8.4) |
+| `cancel` | `{reason}` (on the API's branch, rev 2.178, unmerged: one of the fixed codes `caller_requested`, `scope_revoked`, `tender_purged`, never prose; the workflow never reads or stores it and accepts any string) | W-5, a tender or tenant purge (best effort, before the rows are deleted), and best effort after a `scope_revoked` end | `cancelled` (or `failed` with `scope_revoked`), in-flight sections already closed (`AS-8`); or the row is about to be deleted | Stops, cancels children, ends **without writing the run** (§8.4) |
 | `resume` | none | W-7, and the quota-restored consumer (`ASYNC-8`) | `generating`, `failure_reason` cleared, `suspended_at` cleared | Leaves the suspended wait and continues the current stage |
 
 The workflow holds no query for any of this. State is read from the tables (`ASYNC-5`).
@@ -871,7 +884,7 @@ The same applies when the API service ends a run `failed` with `scope_revoked` o
 
 ### 8.5 A signal lost for good, and every other wait
 
-A lost W-7 signal leaves the run `generating`, indistinguishable from a healthy one, and an operator can restart it with W-8, which now accepts a `generating` run (sibling LLD §5.7.14). The sibling LLD records the underlying gap and lists the **zombie-run sweep** for `suspended` and `awaiting_outline_approval` runs as not built. This service closes the gap from the workflow's side and does not wait for the sweep.
+A lost W-7 signal leaves the run `generating`, indistinguishable from a healthy one, and an operator can restart it with W-8, which now accepts a `generating` run (sibling LLD §5.7.14). The sibling built a **zombie-run sweep** for `suspended` and `awaiting_outline_approval` runs as an **alert only** (rev 2.165; it asks whether the id's latest execution is running, never restarts it, and its TL declined an automatic restart, ASYNC-8): restarting is W-8, an operator's call. This service closes the gap from the workflow's side and does not wait for the sweep.
 
 *LLD decision, LW-10, widened in draft 2 as LW-13.* **Every wait is the same loop** (WW-1): the gate (§8.2), the suspended wait (below) and a wait for `cancel`. A waiting workflow wakes on a signal or every `WAIT_RECONCILE_SECONDS`, calls `run_state` and acts on what the row says. Signals become an optimisation, and no wait depends on one.
 
@@ -882,7 +895,7 @@ A lost W-7 signal leaves the run `generating`, indistinguishable from a healthy 
 
 **The suspended wait.** The run is `suspended` with `failure_reason = quota_exhausted` and `suspended_at` set. Each wake reads the row: `generating` means a W-7 or the quota-restored consumer committed and the signal was lost, so the workflow continues as if resumed. **The deadline is `suspended_at` plus `SUSPEND_MAX_DAYS`, read from the row** (G-3), so a W-8 restart of a suspended run does not start the clock again. No child workflow is in flight while a run is suspended, so nothing is lost by waiting.
 
-The zombie sweep (WOQ-14, decided, owed by the API service for slice 7): this loop covers a workflow that is alive and waiting, and the sweep would cover a workflow that no longer exists.
+The zombie sweep (WOQ-14, closed: the API built it as an alert, rev 2.165): this loop covers a workflow that is alive and waiting, and the alert tells a person about a workflow that no longer exists.
 
 ---
 
@@ -931,14 +944,14 @@ The run's Domain Profile and Language Pack versions are pinned at start (`ASYNC-
 
 **Purge and offboarding.** `TenderPurged` and tenant offboarding delete the run rows (`ART-9`). The API service sends a best-effort `cancel` to the live workflows first (built). A workflow that is not reached finds the row missing on its next engine write: the engine raises `RunGone`, the activity returns `skipped_terminal` and counts it (`llm_workers_run_gone_total`), and the workflow **ends quietly**. It does not retry for an hour and does not page `unrecorded_failures` (P0-6). Erasure also reaches running work through re-resolution: a purged tender empties scope (WS-3).
 
-**Tenant freeze.** A freeze makes the tenant's collections unretrievable, so a run's next re-resolution is empty. **A frozen tenant's long run pauses until reactivation, like a quota suspension** (decided, H-4). **The workers' half is built** (`_guard._paused_for_freeze`: a row `suspended` with `tenant_suspended` becomes a suspension, §9.1 step 5). The API's consumer that writes the row is not built.
+**Tenant freeze.** A freeze makes the tenant's collections unretrievable, so a run's next re-resolution is empty. **A frozen tenant's long run pauses until reactivation, like a quota suspension** (decided, H-4). **Both halves are built.** The workers' half: `_guard._paused_for_freeze`, a row `suspended` with `tenant_suspended` becomes a suspension (§9.1 step 5). The API's half is merged in the API service (its PR #26, `ee759e0`): a `TenantStateChanged` consumer on `membership-rag-q` commits the `generating` runs to `suspended` first and freezes the collections second, and a reactivation does the reverse. **The queue itself does not exist** (IAM lists `membership-rag-q` as proposed and the API's `iam_membership_queue_url` setting is empty): creating it needs infrastructure. IAM Organisation & Membership emits the event on `iam.membership.events` whenever a tenant's status or plan really changes (checked in its repository, 1 December 2026).
 
 | Option | What happens | Built |
 |---|---|---|
-| **End** (not chosen; it is today's behaviour until the pause is built) | The next re-resolution is empty and the run ends `scope_revoked`. Nothing pauses | Yes. This is today's behaviour |
-| **Pause** (decided, H-4) | A `TenantStateChanged{suspended}` consumer moves the run `suspended` with `failure_reason = tenant_suspended` and `suspended_at`, the workflow waits in the loop of §8.5, and reactivation raises `resume` after re-resolving scope, like quota. The Workflow Execution Service pauses its instances this way | Only the reason `tenant_suspended` and `suspended_at` exist (migration 0006). **Build owed, slice 7:** the consumer and the pause |
+| **End** (not chosen; it is what happens for a run in the outline phase, which cannot pause) | The next re-resolution is empty and the run ends `scope_revoked`. Nothing pauses | Yes, for the outline phases |
+| **Pause** (decided, H-4) | A `TenantStateChanged{suspended}` consumer moves the run `suspended` with `failure_reason = tenant_suspended` and `suspended_at`, the workflow waits in the loop of §8.5, and reactivation raises `resume` after re-resolving scope, like quota. The Workflow Execution Service pauses its instances this way | **Built on both sides** (the reason and `suspended_at`, migration 0006; the API's consumer and the workers' pause). Only the queue is missing (infrastructure) |
 
-A 30-day run should not die on a temporary freeze, which is why the reason exists; until the API's consumer writes the row (slice 7) a freeze still ends the run `scope_revoked`; the workers' half is built. A purge still ends runs (LD-109).
+A 30-day run should not die on a temporary freeze, which is why the reason exists. Only a `generating` run pauses; a run in the outline phase still ends `scope_revoked`. A purge still ends runs (LD-109).
 
 ---
 
@@ -946,7 +959,7 @@ A 30-day run should not die on a temporary freeze, which is why the reason exist
 
 ### 10.1 The database role
 
-The generation workers connect through a **login role that is a member of `rag_activity`**, the activity-scoped role the sibling migrations create (HLD §4.1). `rag_activity` is `NOLOGIN` by design, and it has no `BYPASSRLS`, so row-level security applies to every statement. It is a different role from the Ingestion deployment's, matching the HLD's split of write authority. **Which login role, and who provisions it, is open** (PL-1, OQ-67). Default: `llm_workers_login`, **one per tier** (standard, enterprise, strict), so a strict pool's credentials cannot reach standard data. **No login may be a member of both `rag_app` and `rag_activity`**, because a trigger checks membership, not `SET ROLE`.
+(Per the API's branch, engine 1.4.0: the worker's engine container is built with `project_grants=False`, so the engine writes no `collection_grants`, and no new `rag_activity` grant is needed through corpus 0008 and generation 0008.) The generation workers connect through a **login role that is a member of `rag_activity`**, the activity-scoped role the sibling migrations create (HLD §4.1). `rag_activity` is `NOLOGIN` by design, and it has no `BYPASSRLS`, so row-level security applies to every statement. It is a different role from the Ingestion deployment's, matching the HLD's split of write authority. **Which login role, and who provisions it, is open** (PL-1, OQ-67). Default: `llm_workers_login`, **one per tier** (standard, enterprise, strict), so a strict pool's credentials cannot reach standard data. **No login may be a member of both `rag_app` and `rag_activity`**, because a trigger checks membership, not `SET ROLE`.
 
 | Table (`llm_generation`) | Workers' operations | Notes |
 |---|---|---|
@@ -963,7 +976,7 @@ The generation workers connect through a **login role that is a member of `rag_a
 | `artefact_audit_chain` | INSERT, through the engine's append | One chain, hash-linked (`AC-1`). Every worker-initiated terminal write names the workflow id and run id, so an auditor can join Temporal and the chain (§15.7) |
 | `outbox_events` | INSERT, through the event library | In the transaction of the state change |
 
-`llm_corpus` is read-only for the workers, through the scope library (the only importer of the Qdrant client, `DEP-1`). The sibling migrations give `rag_activity` `SELECT` on `collections` and `index_generations` in `llm_corpus` and nothing else there, which is all scope resolution reads, and `INSERT` on `outbox_events` in `llm_generation`. **The worker therefore holds two connection pools**, one to each database, as the API container does, built by `rag.engine.bootstrap.build_engine` from `GENERATION_DATABASE_URL` and `CORPUS_DATABASE_URL`. The first must log in as a member of `rag_activity` and the second as one that may read `collections` and `index_generations`. A new table the workers must read in `llm_corpus` needs a grant in the API repository's migrations first. S3 writes go through the engine, to the tenant's prefix with the KMS encryption context carrying `tenant_id` (sibling LLD §4.1). **The IRSA role** for the workers needs `s3:PutObject` on `tenants/*` and `kms:Encrypt` with the `tenant_id` encryption context, like the API's `deploy/irsa/policy.json` (default, open: PL-2).
+`llm_corpus` is read-only for the workers, through the scope library (the only importer of the Qdrant client, `DEP-1`). The sibling migrations give `rag_activity` `SELECT` on `collections` and `index_generations` in `llm_corpus` and nothing else there, which is what scope resolution read up to engine 1.1.0; **the pinned `engine-v1.3.2` also reads `tender_departments`, which `corpus/0004` grants**, and `INSERT` on `outbox_events` in `llm_generation`. **The worker therefore holds two connection pools**, one to each database, as the API container does, built by `rag.engine.bootstrap.build_engine` from `GENERATION_DATABASE_URL` and `CORPUS_DATABASE_URL`. The first must log in as a member of `rag_activity` and the second as one that may read `collections` and `index_generations`. A new table the workers must read in `llm_corpus` needs a grant in the API repository's migrations first. S3 writes go through the engine, to the tenant's prefix with the KMS encryption context carrying `tenant_id` (sibling LLD §4.1). **The IRSA role** for the workers needs `s3:PutObject` on `tenants/*` and `kms:Encrypt` with the `tenant_id` encryption context, like the API's `deploy/irsa/policy.json` (default, open: PL-2).
 
 ### 10.2 Transactions
 
@@ -1070,6 +1083,8 @@ When the global ceiling is reached, new runs still start and their sections wait
 
 *LLD decision, LW-17.* **Load is shed by tier.** When the Gateway reports sustained 429s (a quota or rate pattern, not one tenant's quota), the **standard** queues slow their polling first (the worker lowers `max_concurrent_activities` in steps and restores it when the 429s stop), so enterprise and strict runs keep moving. The signal is the Gateway's 429 rate over a window (`GATEWAY_SHED_THRESHOLD_PERCENT`, `GATEWAY_SHED_WINDOW_SECONDS`, §16), and shedding is a metric (`llm_workers_load_shed_steps`). It never rejects a start.
 
+**Built (`shedding.py`, 1 December 2026).** Only a standard queue sheds: its activity slots are handed out by a custom slot supplier whose limit is `MAX_CONCURRENT_ACTIVITIES` less a number of steps (a quarter of the base each, never below one slot). Every attempt of a model-calling activity (`write_section`, `capture_facts`, `coherence_pass`, `run_extraction`; not `outline`, which makes no model call) that reached the Gateway and succeeded, or is refused with `QuotaRefused`, is recorded; an attempt that fails for another reason is not counted. A step down is taken when, over the window that just ended, there were at least `GATEWAY_SHED_MIN_CALLS` (20) attempts, at least `GATEWAY_SHED_THRESHOLD_PERCENT` (25) of them refused, **and refusals came from at least `GATEWAY_SHED_MIN_TENANTS` (3) tenants who are at least half of the tenants seen in the window** (a few tenants over their own quota are not a capacity problem; a Gateway 429 does not say which kind it is, so this is the best the workers can do alone: ask the Gateway for a capacity-class signal); one step is given back per window without that. The window is `GATEWAY_SHED_WINDOW_SECONDS` (300). Enterprise and strict queues keep fixed limits. The tenants are held as hashes in memory for one window and never logged or labelled. The thresholds are starting values to calibrate on a real Gateway; the unit is an activity attempt, not a Gateway call; the supplier is the SDK's experimental `CustomSlotSupplier`. Tested with a fake clock (`tests/unit/test_shedding.py`) and in the real scrape (`test_metrics_lint.py`).
+
 ---
 
 ## 13. Failure Handling and Recovery
@@ -1085,7 +1100,7 @@ Every row says what the run does and whether the caller sees it. A failure ends 
 | The Gateway is unavailable or slow | The model-calling activity retries with backoff up to its attempts. Then `fail_section` for a stage 2 section, or `fail_run` for a foundation section or an extraction with **the section's own reason** (`inference_unavailable`, G-1) |
 | The Gateway refuses for quota, in **any** phase | The run suspends at that phase (§9.1). Never retried, never failed |
 | The Gateway refuses for residency | `fail_run(residency_capacity)`. Never retried |
-| S3 is unreachable | The completion write fails and the activity retries. After its attempts, `fail_run(artefact_store_unwritable)` |
+| S3 is unreachable | The completion write fails and the activity retries. After its attempts the section closes `failed` (§4.4) |
 | The database is down or read-only | Run-state writes retry up to five times on the control queue. A section activity retries as above. See §13.2 for a terminal write that cannot be recorded |
 | Qdrant is down | The engine's search degrades to lexical-only with a marker on the section version. Not a run failure |
 | IAM cannot be read | The step fails closed (`ASYNC-11`). It never falls back to a default scope. The read is retried as a transient failure first (the activity's attempts), and only then closes the run with `scope_revoked` |
@@ -1093,7 +1108,7 @@ Every row says what the run does and whether the caller sees it. A failure ends 
 | A section always fails (a poison input) | `fail_section` after its attempts. Per LW-5, a stage 2 failure leaves the others complete and a stage 1 failure fails the run. Where most sections fail with one error type, the breaker stops the run (WW-4) |
 | A run loops without finishing | The run deadline fails it with `internal` and pages (WW-3) |
 | The run's rows are purged during the run | The next engine write raises `RunGone`. The workflow ends quietly and pages nobody (§9.5) |
-| The tenant is frozen during the run | The run pauses until reactivation (decided, H-4, §9.5). Until slice 7 builds the pause, the next re-resolution is empty and the run ends `scope_revoked` |
+| The tenant is frozen during the run | The run pauses until reactivation (H-4, §9.5), built on both sides. IAM's cache can say "suspended" for up to 330 s before the row does: `TenantAccessSuspended` is waited out for `TENANT_ACCESS_GRACE_SECONDS` (§4.4), then the run fails `tenant_suspended` (**built with the re-pin to engine 1.3.2**) |
 | Temporal is unreachable | Workers cannot poll and running work waits. The API service answers `503 WORKFLOW_ENGINE_UNAVAILABLE` for starts and signals (`WP-12`). Reads and short routes are unaffected. When Temporal returns, workflows continue from history |
 | A start is repeated | Temporal rejects the duplicate id and the API service treats `WorkflowAlreadyStarted` as success (`ASYNC-2`) |
 | A cancel races a completion | The completion transaction re-checks the run under its row lock (WB-6) and writes nothing onto a cancelled run |
@@ -1107,7 +1122,7 @@ Every row says what the run does and whether the caller sees it. A failure ends 
 If `fail_run` or `complete_run` itself exhausts its attempts (the database is unreachable for longer than the retries), the workflow cannot record its own ending. It ends with a Temporal failure, the run row stays in its last non-terminal status, and the counter `llm_workers_unrecorded_failures_total` rises and pages. The API service's stalled sweep now acts on **synchronous runs only**, so it never reaps an async run (the fix for P0-1). The **`quiet-async-runs` alert** (database only; the sweep job exits 2 for an alert from any sweep) reports an async `generating` run with no run or section write for `QUIET_ASYNC_RUN_SECONDS` (3,600, a starting value). **The zombie sweep that would restart or close a run whose workflow no longer exists is not built**: it is owed for slice 7 (WOQ-14) and needs no liveness check, because a live workflow refuses a second start under the same id. So a run in this state is found by an alert and fixed by an operator with W-8. Two mitigations are specified:
 
 1. The workflow retries the terminal write for a bounded time (`TERMINAL_WRITE_RETRY_MINUTES`, default 60) with a long backoff before it gives up, so a database outage of ordinary length is absorbed.
-2. The sibling API service builds the zombie sweep (§20.4, WOQ-14, slice 7): for each async run that is not terminal and quiet past `QUIET_ASYNC_RUN_SECONDS` it starts the workflow again under the run's id, and a live workflow refuses that start. Until it exists, the alert and W-8 are the recovery.
+2. The sibling API service's `zombie-runs` sweep (rev 2.165, WOQ-14 closed) **alerts** on a `suspended` or `awaiting_outline_approval` run whose workflow is not running; it never restarts it (ASYNC-8). The `quiet-async-runs` alert, the workflow's own reconcile (WW-1) and W-8 by an operator are the recovery.
 
 ### 13.3 Recovery paths
 
@@ -1152,7 +1167,7 @@ On `SIGTERM` a worker stops polling, then lets in-flight activities finish for u
 | WS-10 | **The reviewer's instruction is not in history.** The API service sends `instruction_ref` (the run id) in place of the words, through the one client every start passes through (P0-4). The engine reads the words back by run id |
 | WS-11 | **Failure hygiene.** An engine exception can carry text, and Temporal writes an activity failure to history. Every wrapper raises `ApplicationError(type=<code>, message=<fixed text>)` with **no `details` and no exception chaining**. Heartbeat details carry identifiers and counts only. The canary test (WS-9) covers failure messages and heartbeat details |
 | WS-12 | **A failure converter** is set on the worker client with `encode_common_attributes=True`, so any message and stack trace the SDK writes is encoded by the payload codec |
-| WS-13 | **A payload codec** encrypts every payload written to history (AES-GCM, a key from KMS with its key id in the payload metadata), so an export of history is never readable even though it holds identifiers only. A **codec server** serves the Temporal UI behind single sign-on, so an operator can read a history without the key leaving the platform. The key's IRSA permission is part of PL-2 (open) |
+| WS-13 | **A payload codec** encrypts every payload written to history (AES-GCM, a key from KMS (built as a mounted file, ADR-0002) with its key id in the payload metadata), so an export of history is never readable even though it holds identifiers only. A **codec server** serves the Temporal UI behind single sign-on, so an operator can read a history without the key leaving the platform. The key's IRSA permission is part of PL-2 (open) |
 
 ### 14.3 Access to Temporal and the platform
 
@@ -1176,7 +1191,7 @@ The image is built from a locked dependency set with the base image pinned by di
 
 Prefix `llm_workers_`. Labels come from bounded vocabularies. **No tenant, user or document id is ever a label** (`OBS-2`). The Temporal SDK's own metrics (task-queue backlog, schedule-to-start latency, workflow task failures) are exported alongside. `tier` is `standard`, `enterprise` or `strict`.
 
-**The Observability Standard (rev 0.7).** Every metric here is Tier 3 under the domain `llm` and the service `llm-workers`, so the name is `llm_workers_<metric>`; `domain`, `service` and `environment` are injected centrally on both endpoints. The 11 metrics recorded from activities are fastapicommon collectors on the ops endpoint (`HEALTH_PORT`); the 9 recorded inside workflows are on Temporal's meter on the runtime's endpoint (`METRICS_BIND_ADDRESS`), because workflow code cannot import fastapicommon (WD-1). Counters end `_total`, histograms `_seconds`, a gauge never `_total`. The platform linter is run over the real scrape of both endpoints in CI (`make metrics-lint`). The Temporal SDK's own `temporal_*` families fail it as unclassified names: a named exception (ADR-0006, PL-12). The classification, every label and its bound, and the artefacts still to write (dashboards, alert rules, recording rules, SLOs, runbooks) are in ADR-0006. The sibling LLD's metrics are cited by section, never copied: two candidates for a shared `llm_*` name are requests in `docs/observability-registry-requests.md` (PL-15).
+**The Observability Standard (rev 0.7).** Every metric here is Tier 3 under the domain `llm` and the service `llm-workers`, so the name is `llm_workers_<metric>`; `domain`, `service` and `environment` are injected centrally on both endpoints. The 12 metrics recorded from activities are fastapicommon collectors on the ops endpoint (`HEALTH_PORT`); the 9 recorded inside workflows are on Temporal's meter on the runtime's endpoint (`METRICS_BIND_ADDRESS`), because workflow code cannot import fastapicommon (WD-1). Counters end `_total`, histograms `_seconds`, a gauge never `_total`. The platform linter is run over the real scrape of both endpoints in CI (`make metrics-lint`). The Temporal SDK's own `temporal_*` families fail it as unclassified names: a named exception (ADR-0006, PL-12). The classification, every label and its bound, and the artefacts still to write (dashboards, alert rules, recording rules, SLOs, runbooks) are in ADR-0006. The sibling LLD's metrics are cited by section, never copied: two candidates for a shared `llm_*` name are requests in `docs/observability-registry-requests.md` (PL-15).
 
 | Metric | Type | Labels | Meaning |
 |---|---|---|---|
@@ -1199,7 +1214,7 @@ Prefix `llm_workers_`. Labels come from bounded vocabularies. **No tenant, user 
 | `reconcile_recovered_total` | counter | `wait` | A wake that found a state change whose signal never arrived: a lost signal, recovered (§8.5) |
 | `run_deadline_total` | counter | none | A run failed by `RUN_MAX_SECONDS` (WW-3) |
 | `poison_breaker_total` | counter | `error_type` | A run stopped by the breaker (WW-4) |
-| `load_shed_steps` | gauge | `tier` | How far a standard queue has slowed (§12.4) **Not built**: no truthful event or source (ADR-0006) |
+| `load_shed_steps` | gauge | `tier` | How far a standard queue has slowed (§12.4). Built (1 December 2026): a gauge read at each scrape from the shedder, registered only on a standard queue |
 | `workflow_history_events_total` | counter | `kind` | Events in the histories of ended workflows (built as a counter: a histogram must end `_seconds`); the mean is this over `workflow_completed_total` |
 | `unrecorded_failures_total` | counter | none | A terminal write that could not be recorded (§13.2) |
 | `section_tokens_total` | counter | `stage`, `tier` | Prompt plus completion tokens drafted for sections, every attempt (built as a counter, for the same reason) |
@@ -1208,7 +1223,7 @@ Prefix `llm_workers_`. Labels come from bounded vocabularies. **No tenant, user 
 
 ### 15.2 Tracing
 
-The `trace_id` and `correlation_id` in the run input are carried into every activity and child workflow by an interceptor, so one trace covers the API request, the workflow and every activity. Spans are one per activity and one per graph node. Span attributes are identifiers and counts, never content.
+The `trace_id` and `correlation_id` in the run input are carried into every activity and child workflow by an interceptor, so one trace covers the API request, the workflow and every activity. Spans are one per activity (the SDK's tracing interceptor) and one per graph node (built 1 December 2026, `graphs/section_graph.py`, under the activity's span). The workers do not set the run input's `trace_id` or `correlation_id` as span attributes; the trace across the API request needs the API's start call to carry the trace context in Temporal headers (FC-11). Span attributes are identifiers and counts, never content.
 
 ### 15.3 Logs
 
@@ -1219,7 +1234,7 @@ Structured events with a name and fields, through the shared logging library. Fi
 | Alert | Condition | Severity |
 |---|---|---|
 | Queue backlog age | The oldest task waits more than 5 minutes | Page for the standard queues, ticket for the dedicated ones |
-| Schedule-to-start latency | Above 30 seconds for 10 minutes | Ticket |
+| Schedule-to-start latency | Above 30 seconds for 10 minutes | Ticket. **Rendered** (`LlmWorkersScheduleToStartSlow`): 95th percentile of the SDK's `temporal_activity_schedule_to_start_latency`, **in milliseconds** (the bucket bounds in the real scrape are 100, 500, 1000), so the threshold is 30000 |
 | Control queue backlog | Any task waits more than 30 seconds on a control queue | **Page**: approvals and terminal writes are stuck |
 | Workflow task failures | Any, over 5 minutes | **Page** (usually a non-determinism error after a deploy) |
 | Unrecorded failures | Any | **Page** |
@@ -1238,7 +1253,7 @@ Structured events with a name and fields, through the shared logging library. Fi
 
 ### 15.5 Service-level objectives
 
-Starting values, to be calibrated against the load test (§20.3, H-8):
+Starting values, to be calibrated against the load test (§20.3, H-8). The table with the queries that measure each is `docs/slo.md`:
 
 | Objective | Starting value | Notes |
 |---|---|---|
@@ -1251,7 +1266,7 @@ Each objective has an **error budget** and **burn-rate alerts** in place of fixe
 
 ### 15.6 Runbooks
 
-One runbook each, in `docs/runbooks/`, for: a stuck queue, a non-determinism failure after a deploy, an unrecorded failure, a quota suspension storm, a Gateway outage, a database outage, a lost workflow (W-8), a quiet async run, a lost signal, a worker rollback, a strict-residency capacity shortage, a purge during a run, a tenant freeze, a poison-section breaker, an expiring Temporal certificate and a payload-codec key rotation.
+One runbook each, in `docs/runbooks/`, for: a stuck queue, a non-determinism failure after a deploy, an unrecorded failure, a quota suspension storm, a Gateway outage, a database outage, a lost workflow (W-8), a quiet async run, a lost signal, a worker rollback, a strict-residency capacity shortage, a purge during a run, a tenant freeze, a poison-section breaker, an expiring Temporal certificate and a payload-codec key rotation, a worker rollout and a disaster-recovery drill.
 
 ### 15.7 Operator tooling and audit
 
@@ -1276,7 +1291,7 @@ Settings are validated at start-up and the process fails fast on a bad value, th
 |---|---|---|
 | `TEMPORAL_ADDRESS` | required | The cluster frontend |
 | `TEMPORAL_NAMESPACE` | **required, no default** outside local, dev and test | The namespace for this environment (WE-2, closed). The names are open (PL-9). The API service already refuses to start without it |
-| `TEMPORAL_TLS_CERT_PATH`, `TEMPORAL_TLS_KEY_PATH` | per environment | Client certificate and key from mounted files, the names the Workflow team uses (WE-3, closed). The system certificate store is trusted. **No CA path and no API key.** Who issues them is open (PL-7) |
+| `TEMPORAL_TLS_CERT_PATH`, `TEMPORAL_TLS_KEY_PATH` | required outside local, dev and test | Client certificate and key from mounted files, the names the Workflow team uses (WE-3, closed). The system certificate store is trusted. **No CA path and no API key.** Who issues them is open (PL-7) |
 | `WORKER_KIND` | required | `generation` or `extraction` |
 | `WORKER_TIER` | required | `standard`, `enterprise` or `strict`. Together with the kind this selects the queue (§5.3). The queue name and the deployment name are **derived**, not configured |
 | `BUILD_ID` | the image tag | The Worker Deployment build id (§5.5). Carries the engine tag |
@@ -1295,20 +1310,20 @@ Settings are validated at start-up and the process fails fast on a bad value, th
 | `WAIT_RECONCILE_SECONDS` | 3600 | The reconcile interval of every wait (§8.5). Replaces rev 0.1's `SUSPEND_RECHECK_SECONDS` |
 | `RUN_MAX_SECONDS` | 21600 | The run deadline, outside the waits (WW-3). A starting value |
 | `POISON_THRESHOLD_PERCENT`, `POISON_MIN_SECTIONS` | 50, 6 | The breaker (WW-4). Starting values |
-| `GATEWAY_SHED_THRESHOLD_PERCENT`, `GATEWAY_SHED_WINDOW_SECONDS` | 25, 300 | Load-shedding on a standard queue (§12.4). Starting values |
+| `GATEWAY_SHED_THRESHOLD_PERCENT`, `GATEWAY_SHED_WINDOW_SECONDS`, `GATEWAY_SHED_MIN_TENANTS`, `GATEWAY_SHED_MIN_CALLS` | 25, 300, 3, 20 | Load-shedding on a standard queue (§12.4). Starting values |
 | `TERMINAL_WRITE_RETRY_MINUTES` | 60 | §13.2 |
 | `WORKER_SHUTDOWN_GRACE_SECONDS` | 600 | §13.5 |
 | `GENERATION_DATABASE_URL` | secret | `llm_generation` through PgBouncer, logging in as a member of `rag_activity` (§10.1, PL-1 open). Rev 0.1 called this `DATABASE_URL` |
-| `CORPUS_DATABASE_URL` | secret | `llm_corpus` through PgBouncer, a login that may read `collections` and `index_generations` |
+| `CORPUS_DATABASE_URL` | secret | `llm_corpus` through PgBouncer, a login that may read `collections` and `index_generations` (and, from engine 1.3.1, `tender_departments`; FC-5) |
 | `PG_BOUNCER_MODE` | `true` | Must be exactly the string `true` |
 | `S3_BUCKET`, `S3_REGION`, `S3_KMS_KEY_ID` | per environment | Section content |
-| `PAYLOAD_CODEC_KEY_ID` | per environment | The KMS key for the payload codec (§14.2) |
+| `PAYLOAD_CODEC_KEY_ID`, `PAYLOAD_CODEC_KEY_PATH` | per environment | The codec key's id and the mounted file that holds it (ADR-0002: a mounted file, not KMS, until Platform decides) (§14.2). Workflow-affecting numbers in this table are code constants in `tuning.py`, not settings (ADR-0004); `MAX_REPLICAS` is a setting |
 | `VALKEY_URL`, `QDRANT_URL` | per environment | Caches and vector search |
 | `GATEWAY_BASE_URL`, the IAM base URLs, `TENDER_BASE_URL` | per environment | Peers. **IAM serves its three worker routes from three services** (`iam-org-membership`, `iam-tender-acl`, `iam-user-profile`, namespace `iam`, port 8080): one `IAM_BASE_URL` does not work (IA-3). The addresses are the engine's own settings, with the names the API service uses. `TENDER_BASE_URL` must point at the **Domain Profile Service** (Tender, 27 November 2026); the engine side confirms the setting (TE-4) |
 | `ENABLE_METRICS`, `OBSERVABILITY_DOMAIN` | `true`, `llm` | Metrics (the platform library requires the domain) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | per environment | Traces |
 
-Validation rules: `ACTIVITY_START_TO_CLOSE_SECONDS` must exceed twice `ACTIVITY_HEARTBEAT_SECONDS`; `WORKER_SHUTDOWN_GRACE_SECONDS` must be at least `ACTIVITY_START_TO_CLOSE_SECONDS`; `TENANT_SLOT_LEASE_SECONDS` must be at least `ACTIVITY_MAX_ATTEMPTS` times `ACTIVITY_START_TO_CLOSE_SECONDS`; `FANOUT_MAX_PER_TENANT` must not exceed `FANOUT_MAX_GLOBAL`; `FANOUT_MAX_PER_DOCUMENT` must not exceed `FANOUT_MAX_PER_TENANT`; `WAIT_RECONCILE_SECONDS` must not exceed 86,400; `POISON_THRESHOLD_PERCENT` must be between 1 and 100; `TEMPORAL_NAMESPACE` must be set outside local, dev and test; `TEMPORAL_TLS_CERT_PATH` and `TEMPORAL_TLS_KEY_PATH` are both set or both unset.
+Validation rules: the Temporal TLS certificate and key are required outside `local`, `dev` and `test` (with the codec key and the namespace); `ACTIVITY_START_TO_CLOSE_SECONDS` must exceed twice `ACTIVITY_HEARTBEAT_SECONDS`; `WORKER_SHUTDOWN_GRACE_SECONDS` must be at least `ACTIVITY_START_TO_CLOSE_SECONDS`; `TENANT_SLOT_LEASE_SECONDS` must be at least `ACTIVITY_MAX_ATTEMPTS` times `ACTIVITY_START_TO_CLOSE_SECONDS`; `FANOUT_MAX_PER_TENANT` must not exceed `FANOUT_MAX_GLOBAL`; `FANOUT_MAX_PER_DOCUMENT` must not exceed `FANOUT_MAX_PER_TENANT`; `WAIT_RECONCILE_SECONDS` must not exceed 86,400; `POISON_THRESHOLD_PERCENT` must be between 1 and 100; `TEMPORAL_NAMESPACE` must be set outside local, dev and test; `TEMPORAL_TLS_CERT_PATH` and `TEMPORAL_TLS_KEY_PATH` are both set or both unset.
 
 ---
 
@@ -1321,7 +1336,7 @@ One container image per deployment, run as **one Kubernetes Deployment per queue
 | Probe | Meaning |
 |---|---|
 | Liveness | The event loop answers |
-| Readiness | The Temporal connection is up and the worker is polling |
+| Readiness | The worker is polling **and stays so**: `/ready` is a live check (both workers still running and the client certificate not expired), not a flag set once at start (built 1 December 2026, `Readiness.checks`) |
 
 ### 17.2 Scaling
 
@@ -1333,7 +1348,7 @@ Pods spread across zones with anti-affinity, and a disruption budget keeps at le
 
 ### 17.4 Rollout
 
-A rolling update by **Worker Deployment** (§5.5). Each work queue is one deployment named for the queue, and a build id is the image tag, carrying the engine tag it pins. A new build takes new runs. `SectionWorkflow`, `ExtractionWorkflow` and the activities are **pinned** to the build that started them, so that build keeps polling until its pinned workflows end and then retires. `GenerationWorkflow` and `TenantSlots` **auto-upgrade** (LW-12), so a long run moves to the newest build at its next task and no old build is kept alive for 60 days. A change that fails replay is rejected by CI (WV-3) before it reaches a cluster. Because a pinned section keeps the engine its worker started on, WB-3 keeps a removed engine function for the longest live run.
+A rolling update by **Worker Deployment** (§5.5). Each work queue is one deployment named for the queue, and a build id is the image tag, carrying the engine tag it pins. A new build takes new runs. `SectionWorkflow`, `ExtractionWorkflow` and the activities are **pinned** to the build that started them, so that build keeps polling until its pinned workflows end and then retires. `GenerationWorkflow` and `TenantSlots` **auto-upgrade** (LW-12), so a long run moves to the newest build at its next task and no old build is kept alive for 60 days. A change that fails replay is rejected by CI (WV-3) before it reaches a cluster. The steps are `docs/runbooks/worker-rollout.md` (written, never run). Because a pinned section keeps the engine its worker started on, WB-3 keeps a removed engine function for the longest live run.
 
 If the cluster's server version does not support Worker Deployments (PL-6 open), the fallback is build-id sets with the same patch markers and replay gate, with the same drain-before-retire rule.
 
@@ -1343,11 +1358,11 @@ If workflow-task failures rise after a deploy, set the previous build as the dep
 
 ### 17.6 Disaster recovery
 
-The workers hold no state. The run's source of truth is `llm_generation`, which holds `run_input` and `current_stage`, so a Temporal loss is recoverable: a lost workflow is restarted under the same id and continues from its stage (`RUN-8`, §13.3). **W-8 accepts a run that is `suspended`, `awaiting_outline_approval` or `generating`**, so the path covers the long `generating` run that rev 0.1's claim missed. A bulk restart covers many runs through W-8 (WO-4). A run that is `pending` on an A-5 artefact is not covered (§13.3). The Temporal cluster's own backup is the Workflow Engine team's, and the retention of its history is open (PL-8). The database's backup and rollback follow the sibling runbook (`docs/runbook-database-backup-rollback.md`). **A drill is a slice 8 exit criterion:** restore the database from backup and re-create the live workflows from `run_input` and `current_stage`.
+The workers hold no state. The run's source of truth is `llm_generation`, which holds `run_input` and `current_stage`, so a Temporal loss is recoverable: a lost workflow is restarted under the same id and continues from its stage (`RUN-8`, §13.3). **W-8 accepts a run that is `suspended`, `awaiting_outline_approval` or `generating`**, so the path covers the long `generating` run that rev 0.1's claim missed. A bulk restart covers many runs through W-8 (WO-4). A run that is `pending` on an A-5 artefact is not covered (§13.3). The Temporal cluster's own backup is the Workflow Engine team's, and the retention of its history is open (PL-8). The database's backup and rollback follow the sibling runbook (`docs/runbook-database-backup-rollback.md`). **A drill is a slice 8 exit criterion:** restore the database from backup and re-create the live workflows from `run_input` and `current_stage`. The procedure is `docs/runbooks/disaster-recovery-drill.md`; it needs a cluster and has never been run.
 
 ### 17.7 Delivery pipeline
 
-GitHub Actions on every pull request, mirroring the API service: dependency lock check, format, lint, strict type check, the architecture tests, the contract tests, the replay suite, unit and integration tests with the coverage gate, the build, a vulnerability scan and a signed image on merge. Branch rules and the code-owner approval match the API service's. Releases are tags. The scheduled engine-bump pull request (§4.6) is part of the pipeline.
+GitHub Actions on every pull request, mirroring the API service: dependency lock check, format, lint, strict type check, the architecture tests, the contract tests, the replay suite, unit and integration tests with the coverage gate, the build, a vulnerability scan and a signed image on merge. Branch rules and the code-owner approval match the API service's. Releases are tags. The scheduled engine-bump pull request (§4.6) is part of the pipeline: `.github/workflows/engine-bump.yml` (written and linted with `actionlint`, **never run**: it needs the secret `ENGINE_BUMP_TOKEN` and a first manual run).
 
 ---
 
@@ -1363,15 +1378,16 @@ GitHub Actions on every pull request, mirroring the API service: dependency lock
 | Architecture tests | WD-1 to WD-7 and WB-1 | Every change |
 | Contract tests | The engine's public API against its snapshot (WB-4). The run input and signal payloads against the API service's sending side | Every change, in both repositories |
 | Integration | Real Postgres 18 with the API repository's migrations at the pinned engine version, a Temporal test server, a fake Gateway | Every change |
+| Real engine | `make real-engine-test` (CI job "Real engine"): the adapter, every engine write, including `retrieve` and `run_extraction`, and its idempotency (WB-8, WB-9), tenant isolation of reads and writes (WS-1), the freeze pause and the IAM errors through the real engine, and **a whole document through Temporal on a dev server to `complete`** on real Postgres 18, S3 and Valkey. Qdrant, the corpus and a Gateway HTTP stub are seeded in the harness; only the drafting model call and verification are stand-ins at the workers' own port; Tender and IAM are HTTP stubs | Every change |
 | End to end | A real API service, real workers, real Temporal, Postgres, S3, Valkey, Qdrant, stand-in peers: W-1 to W-8 and A-5 with the full check set | Each slice, and before a release |
 | Failure injection | §18.7 | Each slice from slice 5 |
 | Load | Fan-out bounds, tenant slots, scaling | Slice 8, and before a release |
 
 ### 18.2 Replay
 
-The replay suite keeps a recorded history for each workflow type at each shipped version, including one that is paused at the gate and one that is suspended on quota. CI replays every recorded history against the current code. A version marker is required for any change that alters commands (WV-1).
+The replay suite keeps a recorded history for each workflow type at each shipped version, including one that is paused at the gate and one that is suspended on quota. **Built (1 December 2026):** 11 histories are committed in `generation/tests/replay/histories/` (`make record-histories`; a file is `<scenario>--<workflow id>.json`): a document gated, revised and approved, a gate wait then cancel, a quota suspend and resume, a freeze pause and resume, a 30-day freeze that fails, a failed foundation section with its children and the slots workflow, and three extraction runs (complete, quota, freeze). Until the first deploy a fixture may be re-recorded in the same change as the workflow change, with a CHANGELOG line; from the first deploy a patch marker is required and a fixture is never re-recorded to make a replay pass. CI replays every recorded history against the current code. A version marker is required for any change that alters commands (WV-1).
 
-A **nightly job** also exports a sample of live histories from the namespace (identifiers only, decoded through the payload codec with a read-only key) and replays them against `main`, so a change that passes the recorded fixtures but breaks a real run's history is found before a deploy. A replay that fails raises a ticket and blocks the next release.
+A **nightly job** (planned, not built: it needs a deployed namespace to export from, WV-3) also exports a sample of live histories from the namespace (identifiers only, decoded through the payload codec with a read-only key) and replays them against `main`, so a change that passes the recorded fixtures but breaks a real run's history is found before a deploy. A replay that fails raises a ticket and blocks the next release.
 
 ### 18.3 Time-skipping scenarios
 
@@ -1464,8 +1480,8 @@ Everything another team must still answer is in **§20.3**, one row per question
 | D-12 | The database settings are `GENERATION_DATABASE_URL` and `CORPUS_DATABASE_URL`. Rev 0.1 had `DATABASE_URL` | They match the engine's `build_engine` and the API service's names |
 | D-13 | The Instruction Refiner runs **per section**. Rev 0.1 ran it once at the start | The engine's refiner takes the section's own text, type, clauses and the facts (§6.4) |
 | D-14 | `GenerationCompleted` gains `sections_failed` and `sections_gap` | Additive change to the sibling LLD's event, built, so a consumer never closes a ticket on a partial document |
-| D-15 | `run_failure_reason` gains `tenant_suspended`, and `generation_runs` gains `suspended_at` | Migration 0006, built. The reason is used by the pause (H-4, decided; build owed, slice 7) |
-| D-16 | The API service's stalled sweep acts on synchronous runs only. A `quiet-async-runs` alert covers async runs | P0-1, built. The zombie sweep is owed for slice 7 (WOQ-14) |
+| D-15 | `run_failure_reason` gains `tenant_suspended`, and `generation_runs` gains `suspended_at` | Migration 0006, built. The reason is used by the pause (H-4), built on both sides |
+| D-16 | The API service's stalled sweep acts on synchronous runs only. A `quiet-async-runs` alert covers async runs | P0-1, built. The zombie sweep exists as an alert (WOQ-14, closed) |
 | D-17 | W-8 accepts a `generating` run | The disaster-recovery path must cover a long `generating` run (§17.6), built |
 | D-18 | `GenerationWorkflow` and `TenantSlots` **auto-upgrade** with patch markers, where the Workflow team's default is *pinned* | A pinned parent would keep old builds alive for 60 days or more (LW-12) |
 | D-19 | Progress reaches the browser through the Workflow Stream Gateway, fed by a forwarder of the LLM subsystem's own (LLM-8, §15.5). HLD v0.30 (§3.3, §4.6, §13.3, §19) still says Tender relays it | The Workflow team decided it on 25 November 2026. The sibling LLD records it (LD-110, the EVT-12 exception, rev 2.143, merged). HLD v0.31 (`llm-hld-docs` #3) is open. **Closes** when #3 merges. Tender confirmed on 27 November 2026 that it relays nothing (TE-2, closed) |
@@ -1514,7 +1530,7 @@ From the Workflow Engine team, also answering for Tender, `workflow-stream-gatew
 | H-1 | `llm-workers` owns the section graph and the orchestration activities. The HLD repository table still says "workflow definitions and activity registration", so D-2 stays recorded until the HLD owner updates it | §4.1, D-2 |
 | H-2 | Six queues: extraction has its own enterprise and strict queues | §5.3 |
 | H-3 | One strict queue per kind until regions are named. A long run stays on the queue it started on, so adding a region later keeps the old strict workers until those runs end | §5.3, §9.2, WQ-8 |
-| H-4 | **A freeze pauses long runs** until reactivation, like a quota suspension (`tenant_suspended`). **Build owed, slice 7** (§20.4). A purge still ends runs | §9.5 |
+| H-4 | **A freeze pauses long runs** until reactivation, like a quota suspension (`tenant_suspended`). **Built on both sides** (§20.4). A purge still ends runs | §9.5 |
 | H-5 | As built: stage 1 failure fails the run; stage 2 failure leaves the run `complete` with the section `failed`; a section with no version counts `INSUFFICIENT`. Tender sees the completeness verdict on `generation_completed` and `artefact_regenerated` | §6.1, D-9 |
 | H-6 | One wheel. The bootstrap stays in it | §4.6 |
 | H-7 | Re-based on HLD v0.30. The diff from v0.29 changes only the §18.2 repository name; no queue or namespace line moved | Header, D-7 |
@@ -1562,15 +1578,20 @@ These need no other team. **Open** means work or a decision still owed here or i
 
 | # | Item | Status | Owner and note |
 |---|---|---|---|
-| WOQ-14 | **The zombie sweep** restarts a run whose workflow no longer exists (§13.2). It needs no liveness check: starting the workflow again under the run's id is the check, because a live workflow refuses the start (`already_started`) and a gone one restarts. For each async run that is not terminal and quiet past `QUIET_ASYNC_RUN_SECONDS` the sweep makes that start | **Decided, build owed** | API service, slice 7. Confirm in the slice 7 test on a real Temporal. Until then the `quiet-async-runs` alert and W-8 are the recovery **Confirmed by the API side, 2026-11-27: not built.** The quiet-runs sweep only alerts; an operator restarts a lost run by hand with W-8 (`POST /api/v1/operator/generations/{id}/rematerialise`, role `platform_operator`, ticket reference; `409` for a live workflow). A decision is pending on their side. |
+| WOQ-14 | **The zombie sweep** restarts a run whose workflow no longer exists (§13.2). It needs no liveness check: starting the workflow again under the run's id is the check, because a live workflow refuses the start (`already_started`) and a gone one restarts. For each async run that is not terminal and quiet past `QUIET_ASYNC_RUN_SECONDS` the sweep makes that start | **Closed, 1 December 2026** | **Built by the API as an alert only (their rev 2.165, `origin/main` 7d72479); their TL declined an automatic restart (ASYNC-8). Restart stays W-8, an operator's call.** History: **Confirmed by the API side, 2026-11-27: not built.** The quiet-runs sweep only alerts; an operator restarts a lost run by hand with W-8 (`POST /api/v1/operator/generations/{id}/rematerialise`, role `platform_operator`, ticket reference; `409` for a live workflow). A decision is pending on their side. |
 | WOQ-15 | LangGraph or a plain Python state machine for the section graph (§7.3) | **Held: LangGraph**, as the HLD chooses | Reversal trigger: the slice 1 install or the three-node run fails on Python 3.15. Then a plain state machine, and a D- row records it |
 | WOQ-16 | An operator route in the API service to bulk-cancel a tenant's runs (§15.7, WO-3) | **Closed: not built** | A purge (LD-109) cancels live workflows. A freeze now pauses runs (H-4), so a tenant to be removed is purged, and one paused run can be cancelled through W-5. Revisit only if an operator needs to cancel many paused runs at once. WO-1, WO-2 and WO-4 need nothing new |
-| WOQ-17 | Recovery of a failed A-5 start: the orphan sweep never selected the run (§13.3) | **Decided, build owed** | API service, slice 6. The sweep also retries the start of a stuck `pending` A-5 run. A second failure fails the **run only**: the artefact stays `complete`, because the status table has no `complete` to `failed` edge, and the last good output stays. Until then the client's repeat of the same A-5 call retries the start **Confirmed 2026-11-27: not covered.** The orphan sweep selects only `pending` artefacts; a regeneration leaves the artefact `complete`, so it is never selected. Owed on the API side. |
-| WOQ-18 | **The freeze pause** (H-4): a `TenantStateChanged{suspended}` consumer moves live runs to `suspended` with `tenant_suspended`; reactivation re-resolves scope and resumes (§9.5) | **Decided. Workers' half built (30 November 2026, on a branch, not merged); the API's consumer owed** | API service and workers, slice 7. Until then a freeze ends the run `scope_revoked` **Confirmed 2026-11-27: not built.** The consumer only freezes collections today. **The contract is agreed in substance (30 November 2026, `docs/freeze-pause-proposal.md`): the API commits the `generating` runs to `suspended` first and freezes collections second (two transactions); only `generating` runs are paused, because `suspended` has no edge from the outline phases; no new signal; a purge still ends them; 30 days then `tenant_suspended`.** Neither half is built; both wait for the go. Open for both: the event the pause emits. |
-| WOQ-19 | **A missing or unknown plan is refused** (H-9): `choose_queue` and the start route reject it with a specific error and an alert | **Decided, build owed** | API service. The plan strings are confirmed (IA-4), so it can be built |
+| WOQ-17 | Recovery of a failed A-5 start: the orphan sweep never selected the run (§13.3) | **Closed, 1 December 2026: built (their rev 2.156)** | API service. The sweep also retries the start of a stuck `pending` A-5 run. A second failure fails the **run only**: the artefact stays `complete`, because the status table has no `complete` to `failed` edge, and the last good output stays. Until then the client's repeat of the same A-5 call retries the start **Confirmed 2026-11-27: not covered.** The orphan sweep selects only `pending` artefacts; a regeneration leaves the artefact `complete`, so it is never selected. Owed on the API side. |
+| WOQ-18 | **The freeze pause** (H-4): a `TenantStateChanged{suspended}` consumer moves live runs to `suspended` with `tenant_suspended`; reactivation re-resolves scope and resumes (§9.5) | **Built on both sides** (workers: merged, PR #2; API: its PR #26, `ee759e0`). Open: the queue `membership-rag-q` does not exist (infrastructure) | API service and workers. **Contract (30 November 2026, `docs/freeze-pause-proposal.md`):** the API commits the `generating` runs to `suspended` first and freezes collections second (two transactions); only `generating` runs are paused, because `suspended` has no edge from the outline phases; no new signal; a purge still ends them; 30 days then `tenant_suspended`. Open for both: the event the pause emits |
+| WOQ-19 | **A missing or unknown plan is refused** (H-9): `choose_queue` and the start route reject it with a specific error and an alert | **Closed, 1 December 2026: built (`require_known_plan`, `403 PLAN_NOT_RECOGNISED`, their rev 2.156)** | API service. The plan strings were confirmed (IA-4) |
 | WOQ-7 | The longest a run may wait on quota | **Decided: 30 days** from `suspended_at` (LW-11). A starting value, calibrated with the SLOs (H-8) | |
+| WOQ-20 | **How long a step waits for IAM's cache to agree with the row, and what ends it** (`TenantAccessSuspended`, §4.4) | **Decided, 1 December 2026, on the advisor's recommendation (the tech lead delegated it).** 600 seconds (`TENANT_ACCESS_GRACE_SECONDS`), a backoff of 15 s doubling to 60 s, then `fail_run(tenant_suspended)`. Built with the re-pin to engine 1.3.2. Failing is the fail-closed answer while `membership-rag-q` is missing | Closed. 600 s covers IAM's 330 s cache with margin |
+| WOQ-21 | **Failure reasons for IAM and profile errors.** The sibling enum has no reason for an inactive or read-only tenant, an IAM refusal or a profile fault | **Decided, 1 December 2026, on the advisor's recommendation (the tech lead delegated it).** `TenantInactive` and `TenantReadOnly` end `scope_revoked`; `IamUnavailable`, `IamRefused`, `ProfileUnavailable` and `ProfileVersionNotFound` end `internal`, told apart by `activity_failures_total{error_type}`. Built with the re-pin to engine 1.3.2. No new reason: the API owns the enum | Closed |
+| WOQ-22 | **Adopt the engine's own metrics in a worker** (`enable_metrics=True`). Engine 1.2.0 closed the identity gap: under `llm-workers` its metrics are `llm_workers_*` (tested) | **Decided, 1 December 2026, on the advisor's recommendation (the tech lead delegated it).** **Not now.** Keep `enable_metrics=False`; reopen at the next engine tag, once Platform has reviewed the engine's series and `make metrics-lint` drives them. Turning them on adds the engine's series (about 30) and eventcommon's `platform_*` outbox metrics to a worker, which the Observability Standard has not reviewed and `make metrics-lint` does not drive. `build_rag_engine` keeps `enable_metrics=False` | Closed for now; Platform reviews at the next engine tag |
 | WOQ-9 | Should A-6 later run on the graph too? | **Decided: not now.** It streams | After slice 8 |
 | WOQ-10 | Should a tenant's bound span both its generation and extraction queues? | **Decided: no for now.** Each queue's slot workflow is separate | Slice 8 |
+
+| WOQ-23 | **Stage 2 does not get the facts as context (§6.1).** The engine has no read of `document_facts` (only `record_facts`), and a fact may not pass through Temporal history, so the section graph cannot be handed the established values; only `coherence_pass` uses them. The engine's `refine_instruction` is passed `facts=()` | **Open, an ask of the engine team:** export a read of the run's facts (`load_facts(ctx)`), then pass them to `compose_prompt` and `refine_instruction`. Until then §6.4's "hold the established value for that run" is enforced only after the fact, by the coherence pass | Engine team (ADR-0003 gap 7). **Update 2 December:** the sibling built `load_facts(ctx) -> Sequence[FactView]` (engine 1.5.0, committed locally, not pushed or tagged); the workers use it when that tag exists |
 
 ### 20.5 Rev 0.1 question ids
 
@@ -1620,6 +1641,8 @@ Rev 0.1 had fourteen questions, WOQ-1 to WOQ-14. Their ids are kept here so a re
 | LW-20 | The gate is decided by `run_input.outline_gate` alone, never by the pack | §2.2, §6.1 |
 | LW-21 | A run whose rows no longer exist (`RunGone`) ends the workflow quietly, with a metric and no page | §4.4, §9.5 |
 | LW-22 | The suspension's clock is durable: it is read from `suspended_at` on the row | §8.5, §9.1 |
+| LW-23 | IAM's "suspended" answer is not a pause: the workflow waits it out for a bounded grace, because the row is the only pause state (built with the re-pin to engine 1.3.2) | §4.4 |
+| LW-24 | Load shedding needs refusals from several tenants, not one tenant's quota | §12.4 |
 
 ---
 
@@ -1765,5 +1788,6 @@ Every item of the review is addressed in a section or sits in §20.3 as an open 
 | **0.13** | 2026-11-27 | **Tender's replies (27 November 2026, Tender HLD v0.11 and v0.12) are recorded; v0.12 settles the profile route and the flat shape, the engine's mapping of the profile and the version field's name stay open (TE-4).** Final: the outline source, the counts and failed or gap sections, the contradicting instruction, progress (Tender relays nothing), the completeness verdict, purge. The field names `outline_skeletons` and `fact_keys` stand, with the limits 200 and 500. The profile is served by the **Domain Profile Service**, not the Tender Service (`503` cannot serve, `404 PROFILE_VERSION_NOT_FOUND` missing; generation and extraction never run on the default profile), and the access check (`TAC-4`) is IAM's. Recipients on a restricted Tender are users only. TE-1, TE-2 and TE-3 close; **TE-4 opens: the profile call's route, headers and body shape**, because Tender places the fields at the top level with no `domain_profile` wrapper and the engine reads them inside one. Open items from other teams: 22 to 20. No workers code changes; the engine owns the changes (the service, the headers, the 503 and 404 split, no default for generation). |
 | **0.14** | 2026-11-30 | **IAM's note of 29 November 2026 is recorded (IA-3, IA-4).** IA-4 is closed: `x-plan` is `starter`, `pro` or `enterprise`, so H-9 and WOQ-19 are unblocked. IA-3 is partly answered: workers call IAM as the new principal `llm-system` (`x-user-id: llm-system`, `x-tenant-roles: llm-system`, `x-tenant-id`) on three read routes only, admitted by ServiceAccount `llm-workers`, pod label `app.kubernetes.io/name: llm-workers` and namespace `llm-workers`, with Istio sidecar injection and egress to three IAM services on port 8080 (three base URLs, not one); tenant status is in the I-8 response. The engine's IAM client sets no headers yet and does not check tenant or member status; the engine side chose its error names (`IamUnavailable`, `IamRefused`, `TenantAccessSuspended`, `TenantInactive`, `TenantReadOnly`) for its next tag, and the planned worker mapping is in §4.4. New open items: LLM-9 (whether generated sections need the user's prompt layer 3: the engine has no `llm-context` call and the workers pass an empty `user_context`), IA-5 (the API service's own `llm-context` call) and TE-6 (the headers the Domain Profile Service expects: Tender said `iam-system`, IAM refuses it for workers). 22 open items |
 | **0.15** | 2026-11-30 | **Entitlements' C-1 reply recorded (through the engine side).** The API picks the dedicated queue from ENT-I1 at run start and stores it as the boolean run-input key `dedicated_queue`; only the API reads it, on a restart. Nothing to build or re-pin here: activities and children follow the queue the run is on (`tier_of_queue` stays), and the engine's plan reads (identity re-read, Gateway `x-plan`) stay on the plan. `task_queue_for` and `tier_for` are test-only, kept as the reference for WQ-1, WQ-2 and WQ-6 (§5.3 note). C-1 stays in §20.3 as answered, closing pending confirmation; counts unchanged. |
+| **0.16** | 2026-12-01 | **The service is built to the limit of what runs without infrastructure.** (1) **Built:** load shedding by tier (§12.4, LW-17, LW-24: `shedding.py`, a custom slot supplier on a standard queue, the gauge `load_shed_steps`); the schedule-to-start alert (7 of 17 rendered; the SDK's unit is milliseconds); runbooks for rollout and the DR drill and `docs/slo.md`; the scheduled engine-bump workflow (written, linted, never run); real-engine tests of a whole document through Temporal, of every engine write but `retrieve` and `run_extraction` and its idempotency, of write isolation between tenants and of the quota suspension on real Postgres (26 tests on engine 1.1.0). (2) **Engine 1.3.1 is staged, not pinned:** the commit `ee759e0` was read and built against (errors, the `domain` field, `x-payer`); the mapping and the bounded wait for `TenantAccessSuspended` are decided (§4.4, WOQ-20, WOQ-21, LW-23); the pin stays `engine-v1.1.0` until the tag exists. (3) **Corrected:** the API's half of the freeze pause is built (its PR #26), only the queue is missing; engine 1.2.0 closed the metrics-identity gap (WOQ-22 asks whether to adopt it); IAM's three caller changes are merged and enabled in dev, staging and prod values (checked in their repositories); IAM Organisation & Membership emits `TenantStateChanged`. (4) **Parked:** the codec server, until Platform confirms how the Temporal UI signs people in. (7) **Full check, 1 December:** a freeze now also pauses an extraction run (`run_extraction` is `pausable`; the API's freeze selects every `generating` run, extraction included; tested); `outline` is no longer counted by the load shedder (it makes no model call, LW-9); a failing `translate` can no longer leak text; WV-3 re-scored P (no recorded histories of a shipped version); WOQ-23 recorded (stage 2 has no facts, an engine gap). (8) **Decisions taken** on the advisor's recommendation (delegated by the tech lead): WOQ-20 and WOQ-21 confirmed, WOQ-22 not now, LLM-9 no change; `outline` removed from the shedder; the shedder counts only attempts that reached the Gateway; `PlanValidator` removed (the API refuses); the `tier` label of the token counters is the queue's tier; TLS is required outside local; WQ-7 re-scored E (counts now 69/12/14/4 of 99; 85 owned). (9) **Completion pass, 2 December:** replay fixtures committed (§18.2), 14 alert rules (§15.4, §15.5), live readiness (§13.1), a span per graph node (§15.2), `FANOUT_MAX_GLOBAL` per queue (§12.2), Worker Deployments checked on a dev server (§5.5), retrieval, scope and extraction run on the real engine (§18.1), FC-12 and WOQ-23 recorded; WV-3, WV-5 and WB-9 re-scored B (counts 72/9/14/4 of 99; 85 owned). (10) **Re-pinned to `engine-v1.3.2`, 2 December** (the sibling cut the tag on `7d72479`): the staged change is applied (the IAM and profile errors, the bounded wait, the contract file, the fake, the real-engine tests); `make ci` 297 passed, 99%; `make real-engine-test` 40 passed; one real-engine test now expects two collections (the reference collection of corpus migration 0005). The sibling's reply answered FC-1 to FC-17; `load_facts` (WOQ-23) is built on their side for engine 1.5.0, untagged. |
 
-*End of document. Rev 0.15. 22 open items from other teams (§20.3), 9 TL decisions recorded (§20.2), 0 open internal questions and 4 build items owed (§20.4), 19 recorded deviations and changes (§20.1), 22 decisions.*
+*End of document. Rev 0.16. 22 open items from other teams (§20.3), 9 TL decisions recorded (§20.2), 0 open internal questions, 1 ask of the engine team (WOQ-23), WOQ-20, WOQ-21 and WOQ-22 decided on 1 December and no build items owed by the API service (WOQ-14, WOQ-17 and WOQ-19 are closed, §20.4), 19 recorded deviations and changes (§20.1), 24 decisions.*

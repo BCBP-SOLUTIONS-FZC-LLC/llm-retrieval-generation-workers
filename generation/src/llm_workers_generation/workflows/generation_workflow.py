@@ -71,7 +71,9 @@ OUTLINE, GATE, STAGE1, FACTS, STAGE2, COHERENCE, FINISH, DONE = range(8)
 _PHASE_FOR_STAGE = {"outline": STAGE1, "stage1": STAGE1, "stage2": STAGE2, "coherence": COHERENCE}
 _SETTLED = frozenset({"complete", "failed", "gap"})
 # a section failing for one of these ends the whole run, at any stage (§4.4)
-_RUN_ENDING = frozenset({"scope_revoked", "residency_capacity", "schema_violation"})
+_RUN_ENDING = frozenset(
+    {"scope_revoked", "residency_capacity", "schema_violation", "tenant_suspended"}
+)
 
 
 @workflow.defn(name=WORKFLOW_GENERATION, versioning_behavior=VersioningBehavior.AUTO_UPGRADE)

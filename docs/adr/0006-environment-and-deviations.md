@@ -27,7 +27,7 @@
      `workflow_duration_seconds`, `workflow_history_events_total`, `fanout_in_flight`,
      `reconcile_recovered_total`, `run_deadline_total`, `poison_breaker_total`, `unrecorded_failures_total`
      (`observability/metrics.py`).
-  Everything recorded from an activity or the worker process (11 instruments, `observability/app_metrics.py`)
+  Everything recorded from an activity or the worker process (12 instruments, `observability/app_metrics.py`)
   is a fastapicommon Tier 3 collector named `llm_workers_*`, served by the ops server's `/metrics`.
 * **Scrape targets: open decision.** Two endpoints exist: the ops server (`HEALTH_PORT`, 8080, `/metrics`:
   fastapicommon, the activity-side metrics and `platform_*`) and the Temporal runtime (`METRICS_BIND_ADDRESS`,
@@ -58,18 +58,24 @@
   worker's identity raises `ValueError` (pinned by `test_real_engine.py`). `build_rag_engine` therefore passes
   `enable_metrics=False` to the engine: **the engine's own metrics (retrieval stages, verification, cache) are
   off inside the workers**; its logs and traces stay on. Decision for the platform or the engine owner.
+  **Update (1 December 2026):** engine 1.2.0 closed this on the engine's side: its metrics take the caller's
+  identity, so under `llm-workers` every one is `llm_workers_*` (pinned by `test_real_engine.py` against engine
+  1.3.1, now in the pinned 1.3.2). Adopting them is still a decision (WOQ-22): it adds about 30 engine series and
+  eventcommon's `platform_*` outbox metrics to a worker, and `make metrics-lint` does not yet drive the real
+  engine. `build_rag_engine` keeps `enable_metrics=False`.
 * **`APP_ENV` must be one of `local`, `dev`, `test`, `staging`, `prod`** when metrics are on (the platform
   registry's vocabulary): `production` fails the process at start. The Helm default is now `prod`.
 * **Not built, no truthful event:** `runs_suspended`, `runs_awaiting_gate` and `tenants_waiting` are state
-  gauges (an up-down count across pods) with no event at the moment the state ends, `load_shed_steps` has no
-  controller, and `cost_per_document` has no price source. They are not declared. Each needs a sweep job or
+  gauges (an up-down count across pods) with no event at the moment the state ends, and `cost_per_document` has
+  no price source. (`load_shed_steps` was here: it is built since 1 December, a gauge read at each scrape from
+  the load shedder, LLD §12.4.) They are not declared. Each needs a sweep job or
   a feature, not an `inc()` call.
 * **Logging and tracing:** the earlier stdlib `logging` deviation is gone. `init_observability` calls
   `configure_logging` and, where an exporter endpoint is set, `init_tracing`. Workflow code keeps the Temporal
   SDK's workflow logger (WD-1). The Temporal core's own Rust logs do not pass through it.
-* **Not built (LLD says so too):** zombie sweep (WOQ-14), freeze pause (WOQ-18), bulk cancel (WO-3),
-  residency re-read per section (WR-4), `x-plan` refusal (WQ-7, hook only), load-shedding by tier
-  (no controller), the codec server, KEDA scaler address, network-policy peers.
+* **Not built (LLD says so too):** zombie sweep (WOQ-14, the API's), bulk cancel (WO-3), residency re-read per
+  section (WR-4), `x-plan` refusal (WQ-7, hook only), the codec server (parked), KEDA scaler address,
+  network-policy peers. Built since: the freeze pause (both sides) and load-shedding by tier (`shedding.py`).
 
 ## Observability Standard (workers LLD rev 0.7)
 
@@ -116,10 +122,10 @@ misspell them (naming rule 8). A real scrape shows them on every `llm_workers_*`
 No label is an id of a tenant, user, run, section, event or request (OBS-2); the label names are none of the
 registry's prohibited names or suffixes; the registry's `outcome` label is **not** used (see below).
 
-**Not built (each with its reason, none declared), and the name each would get:** `runs_suspended` (state
+**Not built (each with its reason, none declared), and the name each would get** (`load_shed_steps` is built since 1 December 2026): `runs_suspended` (state
 gauge: no event when the state ends; `llm_workers_runs_suspended`), `runs_awaiting_gate` (same;
 `llm_workers_runs_awaiting_gate`), `tenants_waiting` (same, label `tier`; `llm_workers_tenants_waiting`),
-`load_shed_steps` (no controller; gauge `llm_workers_load_shed_steps`, label `tier`), `cost_per_document` (no
+`cost_per_document` (no
 price source, and a Tier 3 histogram must end `_seconds` or `_bytes`: a counter
 `llm_workers_document_cost_units_total` once a price source exists).
 
@@ -160,7 +166,7 @@ registry owners (the platform team): PL-12, add `temporal_` to `exempt_prefixes`
 and asserts that without the flag the only errors are `[status]` on `platform_*` names. This uses a flag the
 library documents for this case; it differs from the SDK rule above, and is recorded for the user to confirm.
 
-**Every built metric is exercised in the real scrape** (20 of 20, plus the certificate gauge), including the three the linter had not seen
+**Every built metric is exercised in the real scrape** (21 of 21, plus the certificate gauge), including the three the linter had not seen
 in the first run: `reconcile_recovered_total` (a lost approve signal, with `WAIT_RECONCILE_SECONDS` patched to 2 s),
 `poison_breaker_total` (`POISON_MIN_SECTIONS` patched to 2) and `unrecorded_failures_total`. The last lost its
 old trigger when engine 1.1.0 added `suspended -> failed`: the 30-day suspension timeout is now recorded. It

@@ -25,11 +25,12 @@ from llm_models.workers import (
     SectionOutcome,
     SectionRef,
 )
+from llm_workers_generation import shedding
 from rag.domain.generation.run import RUN_TRANSITIONS  # the real engine's run state machine
 from rag.domain.shared.enums import RunStatus
 
 CANARY = "CANARY-7f3a9c-DO-NOT-LEAK"
-ENGINE_API_VERSION = "1.1.0"
+ENGINE_API_VERSION = "1.3.2"
 
 
 # -- the engine's typed errors (rag/engine/errors.py) ----------------------------------------------
@@ -83,6 +84,55 @@ class ContentUnavailable(EngineError):  # noqa: N818
         super().__init__("content_unavailable")
 
 
+class IamUnavailable(EngineError):  # noqa: N818
+    """IAM could not answer (retry)."""
+
+    def __init__(self) -> None:
+        super().__init__("iam_unavailable")
+
+
+class IamRefused(EngineError):  # noqa: N818
+    """IAM refused this caller (no retry)."""
+
+    def __init__(self) -> None:
+        super().__init__("iam_refused")
+
+
+class TenantAccessSuspended(EngineError):  # noqa: N818
+    """The tenant is suspended, as IAM says."""
+
+    def __init__(self) -> None:
+        super().__init__("tenant_access_suspended")
+
+
+class TenantInactive(EngineError):  # noqa: N818
+    """trial_expired or offboarded."""
+
+    def __init__(self) -> None:
+        super().__init__("tenant_inactive")
+
+
+class TenantReadOnly(EngineError):  # noqa: N818
+    """Cancelled, in the read-only grace."""
+
+    def __init__(self) -> None:
+        super().__init__("tenant_read_only")
+
+
+class ProfileUnavailable(EngineError):  # noqa: N818
+    """Tender cannot serve the profile (retry)."""
+
+    def __init__(self) -> None:
+        super().__init__("profile_unavailable")
+
+
+class ProfileVersionNotFound(EngineError):  # noqa: N818
+    """The pinned profile version is gone."""
+
+    def __init__(self) -> None:
+        super().__init__("profile_version_not_found")
+
+
 @dataclass(frozen=True, slots=True)
 class OutlineEntry:
     ref: str
@@ -123,6 +173,16 @@ class ConflictDraft:
     established_value: str
     other_value: str
     established_by_section_id: UUID
+
+
+# a "scope" behaviour that raises the error IAM's answer maps to
+_IAM_ERRORS: dict[str, type[EngineError]] = {
+    "iam_suspended": TenantAccessSuspended,
+    "inactive": TenantInactive,
+    "read_only": TenantReadOnly,
+    "iam_unavailable": IamUnavailable,
+    "iam_refused": IamRefused,
+}
 
 
 def translate(exc: Exception) -> Exception:
@@ -288,6 +348,8 @@ class FakeEngineApi:
         action = self.db.behave("scope")
         if action == "freeze":
             self.db.freeze()
+        if action in _IAM_ERRORS:  # what IAM said (engine 1.3.x): iam_suspended, inactive, ...
+            raise _IAM_ERRORS[action]
         if action == "scope" or self.db.frozen:
             raise ScopeRevoked
         return type("Snap", (), {"collections": 2, "narrowed": False})()
@@ -307,7 +369,13 @@ class FakeEngineApi:
         return True
 
     async def load_pack(self, ctx: Any) -> Any:
+        self.db.tick("load_pack")
         d = self._row()
+        action = self.db.behave("pack")
+        if action == "profile_unavailable":
+            raise ProfileUnavailable
+        if action == "profile_missing":
+            raise ProfileVersionNotFound
         return _Bundle(_Domain({ctx.input.capability: d.skeleton}, d.fact_keys))
 
     def outline_entries(self, bundle: Any, capability: str) -> list[Any]:
@@ -387,6 +455,7 @@ class FakeEngineApi:
         attempt: int,
         deadline_seconds: float,
     ) -> Any:
+        shedding.reached_gateway()
         d = self._row()
         d.tick(f"call_model:{section_ref}")
         action = d.behave(section_ref)
@@ -458,6 +527,7 @@ class FakeEngineApi:
         section_ref: str,
         attempt: int,
     ) -> Any:
+        shedding.reached_gateway()
         weak = self.db.behave(f"verify:{section_ref}") == "weak"
         return type("V", (), {"disposition": "retry" if weak else "surface", "markers": ()})()
 

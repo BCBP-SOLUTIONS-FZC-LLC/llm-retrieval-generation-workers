@@ -1,0 +1,14 @@
+# Service-level objectives (starting values, not calibrated)
+
+LLD §15.5. These are the values the design states. **None has been measured.** The load run in staging (`staging-first-deploy.md`, step 3) sets the real ones. Two burn-rate alerts are written for the first objective only, at its starting value and at ticket severity (`LlmWorkersSectionSloFastBurn`: 14.4x over 1 h and 5 min; `LlmWorkersSectionSloSlowBurn`: 6x over 6 h and 30 min); they become a page and a ticket once the load run calibrates the objective. The queue-wait objective has none: the SDK's histogram has no bucket at 300000 ms, so a ratio cannot be formed; the p95 alerts stand in. The other objectives are not measurable here.
+
+| Objective | Starting value | How the workers measure it | Notes |
+|---|---|---|---|
+| A section completes | 95th percentile within 3 minutes | `histogram_quantile(0.95, sum by (le) (rate(llm_workers_section_duration_seconds_bucket[1h])))` | The target the activity timeout is set against |
+| First progress after a start | The first `GenerationProgressed` within 10 seconds | **Not measurable here.** It is stated at the outbox and reaches a user through the Workflow Stream Gateway; the API side and that gateway own it | |
+| A queued task waits | At most 5 minutes outside a declared quota or capacity event | `histogram_quantile(0.95, sum by (le, task_queue) (rate(temporal_activity_schedule_to_start_latency_bucket[10m])))`. **The SDK reports milliseconds** (`durations_as_seconds` is off), so 5 minutes is 300000 | Load shedding (§12.4) slows a standard queue on purpose when the Gateway refuses across tenants: read `llm_workers_load_shed_steps` beside it |
+| A document completes | 95th percentile of approval to `complete`, per N sections, N from the load run | `llm_workers_workflow_duration_seconds` (label `kind`) | Start to end of the workflow, so it includes a gate wait: measure only runs with the gate off, or subtract the wait |
+
+**What the chart alerts on today** (`alerts.enabled`, 14 rules): schedule-to-start above 30 seconds for 10 minutes (ticket), control-queue wait above 30 seconds (page), queue backlog age above 5 minutes (a worker-side proxy; page on standard queues, ticket on dedicated), workflow task failures (page), gate expiries above the weekly norm, the two section burn alerts, unrecorded failure, run deadline, poison breaker, lost signals, restart loop, client certificate expiry.
+
+**To calibrate:** run the load steps of `staging-first-deploy.md` (5, 10, 25, 50 documents at once), record each objective's measured value, set the objective with headroom, then re-set the thresholds of the two burn-rate alerts (`LlmWorkersSectionSloFastBurn` becomes a page, `LlmWorkersSectionSloSlowBurn` stays a ticket) and change this file in the same pull request as LLD §15.5.

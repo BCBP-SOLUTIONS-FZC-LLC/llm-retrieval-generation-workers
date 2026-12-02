@@ -14,6 +14,7 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 import asyncpg
 import pytest
@@ -22,12 +23,14 @@ import pytest_asyncio
 sys.path.insert(0, str(Path(__file__).parent))
 
 import infra  # noqa: E402
+import seeding  # noqa: E402
 
 PASSWORD = "pw"
 LOGIN = "rag_activity_login"
 BUCKET = "rag-artefacts"
 REGION = "eu-west-1"
 CAPABILITY = "technical_proposal"
+PRINCIPAL = UUID("0a3f0000-0000-7000-8000-000000000002")
 
 
 @dataclass
@@ -38,6 +41,8 @@ class Stack:
     pg_port: int
     s3_endpoint: str
     tender: infra.TenderStub
+    qdrant_url: str = ""
+    gateway: infra.GatewayStub | None = None
 
     def dsn(self, db: str, user: str = "test", password: str = "test") -> str:
         return f"postgresql://{user}:{password}@{self.host}:{self.pg_port}/{db}"
@@ -72,6 +77,12 @@ async def _migrate(host: str, port: int, tag_dir: str) -> None:
             f"DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{LOGIN}') THEN "
             f"CREATE ROLE {LOGIN} LOGIN PASSWORD '{PASSWORD}' IN ROLE rag_activity; END IF; END $$"
         )
+        if db == "llm_corpus":
+            # FINDING (engine-v1.1.0 to v1.3.2): ``CorpusTenderGate.require_open`` runs ``SELECT ... FOR SHARE`` on
+            # ``collections`` (an extraction's admission, ``run_extraction``), and a row lock needs the UPDATE
+            # privilege. ``rag_activity`` is granted SELECT only (corpus migration 0002), so without this
+            # column grant the extraction fails ``permission denied for table collections``.
+            await conn.execute(f"GRANT UPDATE (tender_closed_at) ON collections TO {LOGIN}")
         await conn.close()
 
 
@@ -96,6 +107,7 @@ async def stack() -> AsyncIterator[Stack]:
     from llm_workers_generation.activities.engine_api import build_rag_engine
 
     tender = infra.TenderStub(infra.pack_document(CAPABILITY))
+    gateway = infra.GatewayStub()
     patch = pytest.MonkeyPatch()
     try:
         with (
@@ -109,6 +121,9 @@ async def stack() -> AsyncIterator[Stack]:
                 "FLOCI_DEFAULT_ACCOUNT_ID=000000000000",
             ) as (_, s3_port),
             infra.container("valkey/valkey:8-alpine", 6379) as (_, valkey_port),
+            infra.container(
+                infra.QDRANT_IMAGE, 6333, infra.QDRANT_ENV, command=infra.QDRANT_COMMAND
+            ) as (_, qdrant_port),
         ):
 
             async def pg_ready() -> None:
@@ -118,6 +133,19 @@ async def stack() -> AsyncIterator[Stack]:
 
             await infra.wait_for(pg_ready, "postgres")
             await _migrate(host, pg_port, tag_dir)
+            await seeding.create_chunk_table(f"postgresql://test:test@{host}:{pg_port}/llm_corpus")
+            qdrant_url = f"http://{host}:{qdrant_port}"
+
+            async def qdrant_ready() -> None:
+                from qdrant_client import AsyncQdrantClient
+
+                client = AsyncQdrantClient(url=qdrant_url, check_compatibility=False)
+                try:
+                    await client.get_collections()
+                finally:
+                    await client.close()
+
+            await infra.wait_for(qdrant_ready, "qdrant")
             endpoint = f"http://{host}:{s3_port}"
             patch.setenv("AWS_ACCESS_KEY_ID", "test")
             patch.setenv("AWS_SECRET_ACCESS_KEY", "test")
@@ -132,13 +160,53 @@ async def stack() -> AsyncIterator[Stack]:
                 "S3_ENDPOINT_URL": endpoint,
                 "TENDER_BASE_URL": tender.url,
                 "VALKEY_URL": f"redis://{host}:{valkey_port}/0",
+                "QDRANT_URL": qdrant_url,
+                "GATEWAY_BASE_URL": gateway.url,
             }.items():
                 patch.setenv(name, value)
             api, built = await build_rag_engine()  # the workers' own builder: enable_metrics=False
             try:
-                yield Stack(api, built, host, pg_port, endpoint, tender)
+                yield Stack(api, built, host, pg_port, endpoint, tender, qdrant_url, gateway)
             finally:
                 await built.aclose()
     finally:
         patch.undo()
         tender.close()
+        gateway.close()
+
+
+@pytest_asyncio.fixture(scope="module", loop_scope="module")
+async def iam() -> AsyncIterator[infra.IamStub]:
+    """IAM's membership read, answering for the one principal the seeded runs use."""
+    stub = infra.IamStub()
+    stub.members[str(PRINCIPAL)] = {
+        "roles": ["member"],
+        "departments": [
+            {"department_id": str(seeding.DEPARTMENT), "code": "D1", "role_level": "member"}
+        ],
+    }
+    try:
+        yield stub
+    finally:
+        stub.close()
+
+
+@pytest_asyncio.fixture(scope="module", loop_scope="module")
+async def scoped_api(stack: Stack, iam: infra.IamStub) -> AsyncIterator[Any]:
+    """The workers' adapter over a second engine that can reach IAM, Qdrant and the Gateway stub.
+
+    ``stack.api`` leaves IAM unreachable (several tests rely on it); here scope resolution and retrieval run
+    for real, so the engine is built again with ``IAM_BASE_URL`` set. Same databases, same builder.
+    """
+    from llm_workers_generation.activities.engine_api import build_rag_engine
+
+    patch = pytest.MonkeyPatch()
+    patch.setenv("IAM_BASE_URL", iam.url)
+    try:
+        engine_api, built = await build_rag_engine()
+        try:
+            yield engine_api
+        finally:
+            await built.aclose()
+    finally:
+        patch.undo()

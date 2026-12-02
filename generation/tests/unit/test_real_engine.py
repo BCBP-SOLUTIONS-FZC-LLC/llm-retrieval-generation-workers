@@ -2,10 +2,12 @@
 
 Skipped where the wheel is not installed. Three jobs: (1) every function the adapter delegates to exists
 with the parameters the adapter passes, so a drifted signature fails here and not in production;
-(2) pin what engine 1.1.0 closed (ADR-0003 gaps 1 to 5): the pack fields, ``load_section_text``, the
-exported types and the ``failed`` edges of the run state machine, all read from the real engine;
-(3) pin gap 6 (the metrics identity, engine 1.2.0): the engine's metrics are refused under the
-workers' identity until 1.2.0 is adopted. Pure and in-process: **no database, no object store**.
+(2) pin what the engine closed (ADR-0003 gaps 1 to 5, engine 1.1.0; the IAM and profile errors, 1.3.x):
+the pack fields, ``load_section_text``, the exported types, the ``failed`` edges of the run state
+machine and the error classes, all read from the real engine; (3) pin gap 6 (the metrics identity,
+engine 1.2.0): the engine's metrics now take the caller's identity, so under ``llm-workers`` they are
+built as ``llm_workers_*``. The workers still pass ``enable_metrics=False`` (ADR-0006: a decision to
+adopt them). Pure and in-process: **no database, no object store**.
 """
 
 import json
@@ -68,16 +70,21 @@ out["adapter_builds_real_types"] = [
     type(api.evidence_view(cand)) is e.EvidenceChunk,
     type(api.verify_request(text="t", evidence=(), refs={})) is e.VerificationRequest,
 ]
-# the engine's own Tier 3 metrics cannot be built under this service's metrics identity (ADR-0006)
+# the engine's own Tier 3 metrics take this service's metrics identity (engine 1.2.0, gap 6)
 from prometheus_client import CollectorRegistry
 from fastapicommon.metrics import MetricsOptions, init_metrics
-init_metrics(MetricsOptions("llm-workers", "t", "llm", "dev"), registry=CollectorRegistry())
+registry = CollectorRegistry()
+init_metrics(MetricsOptions("llm-workers", "t", "llm", "dev"), registry=registry)
 try:
     from rag.infrastructure.observability.metrics import PrometheusObserver
     PrometheusObserver()
     out["engine_metrics_under_worker_identity"] = "built"
 except ValueError:
     out["engine_metrics_under_worker_identity"] = "refused"
+names = {m.name for m in registry.collect() if m.name.startswith("llm_")}
+out["engine_metric_names_outside_the_workers_prefix"] = sorted(n for n in names if not n.startswith("llm_workers_"))
+out["engine_metric_count"] = len(names)
+out["errors"] = sorted(n for n in e.__all__ if n.endswith(("Unavailable", "Refused", "Suspended", "Inactive", "ReadOnly", "NotFound")))
 from rag.infrastructure.config import Settings as RagSettings
 out["engine_metrics_switch"] = RagSettings(enable_metrics=False).enable_metrics
 print(json.dumps(out))
@@ -100,9 +107,9 @@ def test_every_delegated_function_exists_with_the_parameters_the_adapter_passes(
     assert report["mismatch"] == {}
 
 
-def test_engine_1_1_0_closes_adr_0003_gaps_1_to_5(report) -> None:  # noqa: ANN001
+def test_the_engine_closes_adr_0003_gaps_1_to_5(report) -> None:  # noqa: ANN001
     """The pack fields, ``load_section_text`` and the exported types exist in the installed engine."""
-    assert report["engine_version"] == "1.1.0"
+    assert report["engine_version"] == "1.3.2"
     assert report["gaps"] == {
         "outline_skeletons_in_pack": True,
         "fact_keys_in_pack": True,
@@ -128,9 +135,26 @@ def test_fail_run_has_an_edge_from_every_non_terminal_state(report) -> None:  # 
     ]
 
 
-def test_the_engines_metrics_cannot_share_a_process_with_the_workers_identity(report) -> None:  # noqa: ANN001
-    """ADR-0003 gap 6 and ADR-0006: fastapicommon allows one identity per process, so ``build_rag_engine``
-    turns the engine's metrics off. Engine 1.1.0 does not change this (1.2.0 does, not adopted). When this
-    starts failing, the engine took the caller's identity: revisit that switch and re-pin."""
-    assert report["engine_metrics_under_worker_identity"] == "refused"
+def test_the_engines_metrics_take_the_workers_identity(report) -> None:  # noqa: ANN001
+    """ADR-0003 gap 6, closed by engine 1.2.0: the engine's Tier 3 metrics are named from the identity
+    the process holds, so under ``llm-workers`` every one is ``llm_workers_*``. ``build_rag_engine`` still
+    passes ``enable_metrics=False``: turning them on adds this many series and eventcommon's
+    ``platform_*`` outbox metrics to a worker, which the Observability Standard review has not seen
+    (ADR-0006, LLD §15.1). When that is decided, flip the switch and extend ``make metrics-lint``."""
+    assert report["engine_metrics_under_worker_identity"] == "built"
+    assert report["engine_metric_names_outside_the_workers_prefix"] == []
+    assert report["engine_metric_count"] > 0
     assert report["engine_metrics_switch"] is False
+
+
+def test_the_engine_has_the_iam_and_profile_errors(report) -> None:  # noqa: ANN001
+    seven = {
+        "IamRefused",
+        "IamUnavailable",
+        "ProfileUnavailable",
+        "ProfileVersionNotFound",
+        "TenantAccessSuspended",
+        "TenantInactive",
+        "TenantReadOnly",
+    }
+    assert seven <= set(report["errors"])

@@ -1,11 +1,11 @@
 # ADR-0003: what the engine's public API did not offer, and what is still open
 
-**Status:** gaps 1 to 5 **closed** by the re-pin to `engine-v1.1.0` (this repository, workers LLD rev 0.8).
-Gap 6 (the metrics identity) is **open**, pending engine 1.2.0, which is not merged or tagged.
+**Status:** gaps 1 to 5 **closed** by the re-pin to `engine-v1.1.0` (this repository, workers LLD rev 0.8); the pin is now `engine-v1.3.2` (2 December 2026), which carries them.
+Gap 6 (the metrics identity) is **closed in the engine from 1.2.0** (in the pinned tag `engine-v1.3.2`); adopting it here is open (WOQ-22).
 
 ## The pin
 
-`generation/pyproject.toml` pins `tag = "engine-v1.1.0"`. It is an **annotated** tag: the tag object is
+`generation/pyproject.toml` pinned `tag = "engine-v1.1.0"` when this record was written (now `engine-v1.3.2`). It is an **annotated** tag: the tag object is
 `047d834`, and it peels to `b6b92e6`, the squash merge on the engine's `main`. `uv.lock` locks
 `b6b92e67031fa0f0e39656923c0f73682aea0ba0`. **Never pin `3b93dac`**: it is the branch commit the squash merge
 orphans. `generation/tests/contract/engine_api_v1.json` is byte-equal to the file at the tag (27 functions,
@@ -24,7 +24,7 @@ Reading `rag.engine` 1.0.0 against the LLD found six gaps. Under 1.0.0 the adapt
 | 3 | A written section's text, in memory | facts, coherence, the refiner node | no reader | `rag.engine.load_section_text(ctx, section_id) -> str` | **Closed.** `section_text` calls it (see the decision below) |
 | 4 | Public prompt-chunk, evidence and request types | `compose_prompt`, `verify`, `save_section` | internal modules only | `PromptChunk`, `EvidenceChunk`, `VerificationRequest`, `VerificationResult`, `ComposedPrompt` exported | **Closed.** The adapter builds the engine's own types; the look-alike dataclasses are gone (pinned by `test_the_adapter_builds_the_engines_own_types_not_look_alikes`) |
 | 5 | `fail_run` from `suspended`, `pending` and `outline_building` | the 30-day suspension timeout (§9.1 step 5), a failure before the gate, an empty scope in those states | `RUN_TRANSITIONS` allowed `failed` only from `generating` and `awaiting_outline_approval`; `fail()` raised `InvariantViolation`, an untyped error | `failed` is reachable from every non-terminal state | **Closed.** The workflow records the failure (`GenerationFailed`) instead of ending `UnrecordedFailure` |
-| 6 | Metrics identity: the engine registers its metrics as `llm_retrieval_generation_*` | `build_engine` inside a worker | fastapicommon allows one identity per process: the names are refused under `llm-workers` (`ValueError`) | **Not in 1.1.0** | **Open.** `build_rag_engine` passes `enable_metrics=False`; `test_real_engine.py` pins the `ValueError`; the engine's own metrics are off in workers (logs and traces stay on) |
+| 6 | Metrics identity: the engine registers its metrics as `llm_retrieval_generation_*` | `build_engine` inside a worker | fastapicommon allows one identity per process: the names are refused under `llm-workers` (`ValueError`) | **Not in 1.1.0** (closed in the engine from 1.2.0; adoption here is WOQ-22) | **Open.** `build_rag_engine` passes `enable_metrics=False`; `test_real_engine.py` pins the `ValueError`; the engine's own metrics are off in workers (logs and traces stay on) |
 
 The two pack keys, `outline_skeletons` and `fact_keys`, are no longer a guess about their **names**: Tender confirmed them on 27 November 2026 (limits 200 and 500).
 The **call** was an assumption: the engine reads `GET /internal/packs/resolve` with `x-tenant-id` only and a body
@@ -37,6 +37,8 @@ default and every run ends "outline missing". The engine side rewrites its codec
 `DomainProfile` and `LanguagePack` differ from Tender's twenty concerns, so it maps them; Tender names the version field in its LLD. Open as TE-4 (`docs/worker-pool-questions-for-teams.md`); the real-engine
 test's Tender stand-in was built to the engine's own shape, so it could not have caught this, and changes when the engine side
 sends the exact flat shape.
+
+**Gap 7 (open, found in the full check of 1 December 2026): the engine has no read of a run's facts.** `record_facts` writes `document_facts`, but no export reads them back, and the workers may not carry a fact through Temporal history (WS-6). So stage 2 cannot receive "the facts as context" (LLD §6.1) and `refine_instruction` is called with `facts=()`; only `coherence_pass` compares them, after the sections are written. **Update 2 December 2026:** built by the sibling in engine 1.5.0 (committed locally, not pushed, not tagged): current facts only, read-only, `RunGone` for another tenant's run, `RunTerminal` for a terminal run. Ask of the engine team (done): export `load_facts(ctx)`; then the section graph passes them to `compose_prompt` and `refine_instruction` (WOQ-23).
 
 ## What was removed in the adoption
 
@@ -132,8 +134,8 @@ here.
 
 Future note, nothing here is built. **The engine side confirmed on 2026-11-27 that 1.2.0 is coded but not merged or tagged: do not re-pin until it gives the exact tag.** **1.2.0 needs the fastapicommon metrics identity initialised before
 `build_engine`**, and `build_engine` then takes the caller's identity. When `enable_metrics` goes `True`, the
-8080 scrape gains about **34 engine families** named `llm_workers_*`, plus eventcommon's `platform_*` outbox
+8080 scrape gains about **30 engine families** named `llm_workers_*`, plus eventcommon's `platform_*` outbox
 families. That changes the 8080 `check` and `--strict` assertions of `test_metrics_lint.py` (which pin the
-11 activity-side families and the library's `platform_*` proposals) and the classification table in
+12 activity-side families and the library's `platform_*` proposals) and the classification table in
 ADR-0006. The 9464 `temporal_*` findings are not affected. Until then `enable_metrics=False` stays
 (`build_rag_engine`), and `test_real_engine.py` keeps the `ValueError` pinned.

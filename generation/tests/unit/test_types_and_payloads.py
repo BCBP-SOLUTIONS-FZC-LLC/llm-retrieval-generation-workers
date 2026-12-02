@@ -17,6 +17,8 @@ FORBIDDEN = (
     "detail",
     "body",
     "draft",
+    "role",  # WS-2: no roles or departments in a payload; scope is re-resolved per section
+    "department",
 )
 # the one legitimate near-match: a reference to the reviewer's words, never the words
 ALLOWED = {"instruction_ref", "trace_id"}

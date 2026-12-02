@@ -196,13 +196,33 @@ class RunWorkflowBase:
         return result
 
     async def _call(self, name: str, arg: Any, result_type: type[R], policy: Policy) -> R:
-        """``_act`` that turns a failed activity into the run failure it implies (§4.4)."""
-        try:
-            return await self._act(name, arg, result_type, policy)
-        except ActivityError as exc:
-            if is_cancelled_exception(exc):
-                raise  # a cancellation is never a failure of the run
-            raise Fail(errors.reason_for(error_type(exc)), self._stage) from None
+        """``_act`` that turns a failed activity into the run failure it implies (§4.4).
+
+        ``TenantAccessSuspended`` is waited out first: IAM's cache can say "suspended" for up to
+        330 s while the row still says ``generating`` (a freeze, or a reactivation). The step is
+        asked again with a backoff until ``TENANT_ACCESS_GRACE_SECONDS`` have passed, then the run
+        fails ``tenant_suspended``. A pausable step answers a row that says ``suspended`` as a
+        result, so the pause path takes over on its own.
+        """
+        grace_ends: float | None = None
+        delay = float(tuning.TENANT_ACCESS_BACKOFF_FIRST_SECONDS)
+        while True:
+            try:
+                return await self._act(name, arg, result_type, policy)
+            except ActivityError as exc:
+                if is_cancelled_exception(exc):
+                    raise  # a cancellation is never a failure of the run
+                kind = error_type(exc)
+                if kind != errors.ERR_TENANT_SUSPENDED:
+                    raise Fail(errors.reason_for(kind), self._stage) from None
+                now = workflow.time()
+                if grace_ends is None:
+                    grace_ends = now + tuning.TENANT_ACCESS_GRACE_SECONDS
+                if now >= grace_ends:
+                    raise Fail(errors.reason_for(kind), self._stage) from None
+                await self._sleep_until(lambda: self._cancelled, delay)
+                self._check_cancel()
+                delay = min(delay * 2, float(tuning.TENANT_ACCESS_BACKOFF_MAX_SECONDS))
 
     async def _state(self) -> RunState:
         """Read the row. A gone run ends quietly (§9.5); a terminal one ends unwritten (WB-6)."""
@@ -315,6 +335,7 @@ class RunWorkflowBase:
                     backoff_coefficient=2.0,
                     maximum_interval=timedelta(minutes=5),
                 ),
+                cancellation_type=workflow.ActivityCancellationType.TRY_CANCEL,
             )
             return written
         except ActivityError:

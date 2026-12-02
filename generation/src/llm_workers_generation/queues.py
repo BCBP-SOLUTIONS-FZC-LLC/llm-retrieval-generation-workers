@@ -14,7 +14,6 @@ Replay safety: pure. Security: a strict run can never land on a shared queue (WQ
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from enum import StrEnum
 
 ENTERPRISE_PLANS = frozenset({"enterprise"})
@@ -35,19 +34,6 @@ class Tier(StrEnum):
     ENTERPRISE = "enterprise"
     STRICT = "strict"
 
-
-class PlanRefused(Exception):  # noqa: N818
-    """The plan is missing or unknown (H-9). Raised by a validation hook, never by default."""
-
-    def __init__(self) -> None:
-        super().__init__("plan_refused")
-
-
-PlanValidator = Callable[[str | None], None]
-"""A hook that raises ``PlanRefused``. Not wired yet.
-
-IA-4 confirmed the strings (`starter`, `pro`, `enterprise`), so the refusal is owed (WQ-7).
-"""
 
 _QUEUES: dict[tuple[Kind, Tier], str] = {
     (Kind.GENERATION, Tier.STANDARD): "llm-generation",
@@ -87,12 +73,8 @@ def task_queue_for(
     kind: Kind | str,
     plan: str | None,
     residency_mode: str,
-    *,
-    plan_validator: PlanValidator | None = None,
 ) -> str:
-    """The work queue for a run (§5.3). ``plan_validator`` is the unknown-plan hook (WQ-7)."""
-    if plan_validator is not None:
-        plan_validator(plan)
+    """The work queue for a run (§5.3). Reference only: the API refuses an unknown plan (WQ-7)."""
     return queue_name(kind, tier_for(plan, residency_mode))
 
 

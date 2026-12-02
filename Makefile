@@ -60,7 +60,7 @@ help:
 	@echo "  make test-ci         - the whole suite with coverage (used in CI; downloads the Temporal test server)"
 	@echo "  make cover-check     - test-ci, then enforce the coverage gate (COVERAGE_THRESHOLD, default 95)"
 	@echo "  make build           - build the wheel and sdist (uv build) into dist/"
-	@echo "  make real-engine-test - the adapter against the real engine on throwaway Postgres, S3 and Valkey (Docker)"
+	@echo "  make real-engine-test - the adapter, writes, workflow and a whole document on the real engine on throwaway Postgres, S3 and Valkey (Docker)"
 	@echo "  make metrics-lint    - the platform metric linter over both real scrapes (Observability Standard)"
 	@echo "  make metrics-inventory - regenerate docs/platform-observability-inventory.md from the pinned library"
 	@echo "  make chart-check     - helm lint and render for dev, staging and prod, validated with kubeconform"
@@ -119,13 +119,18 @@ arch:
 replay:
 	$(PY) -m pytest --no-cov $(GEN)/tests/replay
 
+# Re-record the committed histories (a person runs this; see tests/replay/record.py for when it is allowed)
+.PHONY: record-histories
+record-histories:
+	PYTHONPATH=$(GEN)/src:$(GEN)/tests:$(GEN)/tests/fakes $(PY) $(GEN)/tests/replay/record.py
+
 # The workers' adapter and activities against the REAL rag.engine on throwaway Postgres 18, an S3
 # emulator (floci) and Valkey, each started by the test through the docker CLI (random localhost
 # ports, removed afterwards; nothing shared is touched). Needs Docker and read access to the engine
 # repository: the engine tag is cloned once into ENGINE_TAG_DIR for its migrations (keep ENGINE_TAG
 # equal to the tag in generation/pyproject.toml). About 6 s once the images are pulled. Not part of
 # `make ci`: it needs Docker.
-ENGINE_TAG     ?= engine-v1.1.0
+ENGINE_TAG     ?= engine-v1.3.2
 ENGINE_TAG_DIR ?= .cache/engine-tag
 .PHONY: engine-tag-clone
 engine-tag-clone:

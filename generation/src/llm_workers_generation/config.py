@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     max_replicas: int = Field(default=12, ge=1)
     gateway_shed_threshold_percent: int = Field(default=25, ge=1, le=100)
     gateway_shed_window_seconds: int = Field(default=300, ge=1)
+    gateway_shed_min_tenants: int = Field(default=3, ge=1)
+    gateway_shed_min_calls: int = Field(default=20, ge=1)
     worker_shutdown_grace_seconds: int = Field(default=tuning.ACTIVITY_START_TO_CLOSE_SECONDS, ge=1)
     payload_codec_key_id: str | None = None
     payload_codec_key_path: SecretStr | None = None
@@ -86,6 +88,10 @@ class Settings(BaseSettings):
             raise ValueError("reconcile interval must not exceed one day")
         if self.app_env not in _LOCAL_ENVS and not self.temporal_namespace:
             raise ValueError("TEMPORAL_NAMESPACE is required outside local, dev and test")
+        if self.app_env not in _LOCAL_ENVS and not (
+            self.temporal_tls_cert_path and self.temporal_tls_key_path
+        ):
+            raise ValueError("the Temporal TLS cert and key are required outside local, dev, test")
         if (self.temporal_tls_cert_path is None) != (self.temporal_tls_key_path is None):
             raise ValueError("TEMPORAL_TLS_CERT_PATH and TEMPORAL_TLS_KEY_PATH are set together")
         if self.app_env not in _LOCAL_ENVS and not (

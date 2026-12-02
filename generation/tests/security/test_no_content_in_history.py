@@ -76,3 +76,19 @@ async def test_signals_carry_identifiers_only() -> None:
         history = await handle.fetch_history()
         signals = [e for e in history.events if e.event_type == 26]  # WORKFLOW_EXECUTION_SIGNALED
         assert signals, "no signals were recorded"
+
+
+def test_the_committed_replay_histories_carry_no_content() -> None:
+    """The fake engine plants the canary in every chunk and draft the recorder ran through."""
+    from pathlib import Path
+
+    from history import history_contains
+    from temporalio.client import WorkflowHistory
+
+    files = sorted((Path(__file__).parents[1] / "replay" / "histories").glob("*.json"))
+    assert len(files) >= 10
+    for f in files:
+        assert not history_contains(
+            WorkflowHistory.from_json(f.stem.split("--", 1)[-1].replace("~", ":"), f.read_text()),
+            CANARY,
+        ), f.name

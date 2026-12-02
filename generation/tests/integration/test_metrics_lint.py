@@ -51,6 +51,7 @@ LIBRARY_OWNER = "platform-gincommon"
 FINDING = re.compile(r"^(error|warning) \[([a-z-]+)\] (\S+?): ")
 
 APP_FAMILIES = {
+    "load_shed_steps",  # only on a standard queue (§12.4)
     "activity_duration_seconds",
     "activity_failures_total",
     "section_duration_seconds",
@@ -239,7 +240,7 @@ async def test_both_endpoints_pass_the_platform_linter(monkeypatch, tmp_path) ->
     (tmp_path / "ops.txt").write_text(ops)
     (tmp_path / "sdk.txt").write_text(sdk)
 
-    # -- the ops endpoint: the 11 activity-side metrics, every one with a series ---------------------
+    # -- the ops endpoint: the 12 activity-side metrics, every one with a series ---------------------
     ops_families = families(ops)
     app = {n for n in ops_families if n.startswith("llm_workers_")}
     assert app == {f"llm_workers_{n}" for n in APP_FAMILIES}

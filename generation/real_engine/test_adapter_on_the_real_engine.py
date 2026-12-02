@@ -28,7 +28,7 @@ from rag.domain.shared.enums import ClaimOutcome, CompletenessVerdict, EvidenceT
 from rag.domain.verification.completeness import Completeness
 from rag.domain.verification.scoring import Disposition
 from rag.domain.workflows.input import ScopeSeed, WorkflowInput
-from rag.engine import ContentUnavailable, RunGone
+from rag.engine import ContentUnavailable, ProfileUnavailable, ProfileVersionNotFound, RunGone
 from rag.infrastructure.storage.artefact_content_store import S3ArtefactContentStore
 from temporalio.exceptions import ApplicationError
 from temporalio.testing import ActivityEnvironment
@@ -53,6 +53,7 @@ async def seed_run(
         requested_mode="assistance",
         plan="standard",
         residency_mode="standard",
+        domain="construction",  # engine 1.3.x reads the profile for it: no Domain, no profile
         domain_profile_version="dp-1",
         language_pack_version="lp-1",
         scope_seed=ScopeSeed(tender),
@@ -219,15 +220,15 @@ async def test_4_another_artefacts_section_is_run_gone(stack: Stack) -> None:
             await stack.api.section_text(ctx, other_sid)
 
 
-async def test_4_an_unreachable_store_is_content_unavailable_and_the_activity_ends_internal(
+async def test_4_an_unreachable_store_is_content_unavailable_and_an_unreachable_iam_is_retryable(
     stack: Stack,
 ) -> None:
     """The store is the engine's own S3 class pointed at a closed port (the Postgres is real).
 
     CAVEAT: the direct ``section_text`` half proves the store failure. The ``capture_facts`` half
-    passes for a weaker reason: the activity re-resolves scope first, and IAM is unreachable in this
-    shared stack, so it ends ``Internal`` before the store is read. (With a member IAM answered
-    and no collections it ends ``ScopeRevoked``.) A test of the activity half needs a scope that
+    ends for another reason: the activity re-resolves scope first, and IAM is unreachable in this
+    shared stack, so it ends ``IamUnavailable`` (engine 1.3.x: retryable, never "not a member")
+    before the store is read. A test of the store half through the activity needs a scope that
     resolves: a member and seeded collections, the same seeding a completing document needs.
     """
     tenant = uuid4()
@@ -242,8 +243,8 @@ async def test_4_an_unreachable_store_is_content_unavailable_and_the_activity_en
             GenerationActivities(api).capture_facts, FactsRequest(winput, (str(sid),))
         )
     err = info.value
-    assert err.type == "Internal" and err.message == "internal error"
-    assert not err.non_retryable  # retryable and bounded (ADR-0003)
+    assert err.type == "IamUnavailable" and err.message == "iam unavailable"
+    assert not err.non_retryable  # retryable and bounded: an outage is never "not a member"
     assert err.__cause__ is None and not err.details
     assert "CANARY" not in str(err) and "127.0.0.1" not in str(err)  # no content, no endpoint
 
@@ -278,21 +279,42 @@ async def test_5_the_pack_keys_reach_the_adapter_from_a_tender_stub(stack: Stack
         ("3", "pricing", False),
     ]
     assert stack.api.fact_keys(bundle) == ("contract_value", "client_name")
-    assert any(r.startswith("/internal/packs/resolve") for r in stack.tender.requests)
+    # engine 1.3.x: the Domain Profile Service route, a pinned read
+    assert any(
+        f"/api/v1/internal/tenants/{tenant}/domains/construction/profile?version=dp-1" in r
+        for r in stack.tender.requests
+    )
 
 
-async def test_5_a_malformed_pack_is_downgraded_by_the_engine_and_fails_the_outline(
+async def test_5_a_malformed_pack_is_a_retryable_profile_outage_not_a_default(
     stack: Stack,
 ) -> None:
-    """The engine reads a bad ``outline_skeletons`` shape as ``PackUnavailable`` and falls back to the
-    platform default profile (no outline). The adapter then reports ``PackOutlineMissing``."""
-    from llm_workers_generation.activities.engine_api import PackOutlineMissing
-
+    """Engine 1.3.x: a bad ``outline_skeletons`` shape is ``PackUnavailable`` and, for generation,
+    the engine raises ``ProfileUnavailable`` (retry); it no longer falls back to the default
+    profile, which had no outline and made the adapter fail the run for good."""
     bad = infra.pack_document(CAPABILITY)
     bad["domain_profile"]["outline_skeletons"] = {CAPABILITY: "not a list"}
     stack.tender.serve(bad)
     try:
         winput, _, _ = await seed_run(stack, uuid4())  # a new tenant: the pack cache is per tenant
+        async with stack.api.scope(winput) as ctx:
+            with pytest.raises(ProfileUnavailable):
+                await stack.api.load_pack(ctx)
+    finally:
+        stack.tender.serve(infra.pack_document(CAPABILITY))
+
+
+async def test_5_a_pack_without_an_outline_for_the_capability_is_pack_outline_missing(
+    stack: Stack,
+) -> None:
+    """A readable pack with no skeleton for the run's capability is the adapter's own, terminal error."""
+    from llm_workers_generation.activities.engine_api import PackOutlineMissing
+
+    empty = infra.pack_document(CAPABILITY)
+    empty["domain_profile"]["outline_skeletons"] = {}
+    stack.tender.serve(empty)
+    try:
+        winput, _, _ = await seed_run(stack, uuid4())
         async with stack.api.scope(winput) as ctx:
             bundle = await stack.api.load_pack(ctx)
         with pytest.raises(PackOutlineMissing):
@@ -327,28 +349,123 @@ async def test_6_one_tenants_activity_cannot_read_anothers_section(stack: Stack)
         await conn.close()
 
 
-async def test_7_a_tender_outage_is_a_silent_default_pack_and_the_outline_fails_for_good(
+async def test_6b_with_no_tenant_bound_every_row_level_secured_table_reads_empty(
     stack: Stack,
 ) -> None:
-    """ENGINE FINDING (not worked around): ``load_pack`` hides a Tender outage.
+    """WA-1: a worker connection with no tenant bound sees no rows in any table that has a policy."""
+    await written_section(stack, uuid4())  # rows exist in the run, section and fact tables
+    conn = await asyncpg.connect(stack.dsn("llm_generation", "rag_activity_login", "pw"))
+    try:
+        tables = [
+            r["relname"]
+            for r in await conn.fetch(
+                "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+                "WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity"
+            )
+        ]
+        assert {"artefact_sections", "generation_runs"} <= set(tables), tables
+        for t in tables:
+            try:
+                assert await conn.fetchval(f'SELECT count(*) FROM "{t}"') == 0, t  # noqa: S608
+            except asyncpg.InsufficientPrivilegeError:
+                pass  # no grant at all is as closed as an empty policy result
+    finally:
+        await conn.close()
 
-    Call: ``rag.engine.load_pack(ctx)`` for a run whose pack Tender cannot serve (HTTP 503 after the
-    resolver's retries). Result: no error; ``resolve_or_default`` returns the platform default profile
-    (``PackSource.DEFAULT``, empty ``outline_skeletons``). The adapter cannot tell that from a pack
-    that has no outline, so ``outline`` raises ``PackOutlineMissing`` (non-retryable) and the run
-    fails ``internal``, where a retry once Tender is back would have worked. Last in the file: the
-    resolver's circuit breaker stays open afterwards. Recorded in ADR-0003 for the engine owner.
-    """
-    from llm_workers_generation.activities.engine_api import PackOutlineMissing
 
+async def test_7_a_pinned_version_tender_does_not_hold_is_terminal(stack: Stack) -> None:
+    """Tender HLD §7.3: ``404 PROFILE_VERSION_NOT_FOUND`` on a pinned read is final: the engine raises
+    ``ProfileVersionNotFound`` (the workers fail the run, no retry, no other profile)."""
+    stack.tender.status = 404
+    stack.tender.serve({"code": "PROFILE_VERSION_NOT_FOUND"})
+    try:
+        winput, _, _ = await seed_run(stack, uuid4())
+        async with stack.api.scope(winput) as ctx:
+            with pytest.raises(ProfileVersionNotFound):
+                await stack.api.load_pack(ctx)
+    finally:
+        stack.tender.status = 200
+        stack.tender.serve(infra.pack_document(CAPABILITY))
+
+
+async def test_8_a_tender_outage_is_a_retryable_error_never_a_default_pack(stack: Stack) -> None:
+    """Tender, 27 Nov 2026, in engine 1.2.0: a ``503`` after the resolver's retries is
+    ``ProfileUnavailable``. (Before, ``load_pack`` swallowed it and returned the platform default
+    profile, so a retry-able outage failed the run for good: ADR-0003, now closed.) Last in the
+    file: the resolver's circuit breaker stays open afterwards."""
     stack.tender.status = 503
     try:
         winput, _, _ = await seed_run(stack, uuid4())
         async with stack.api.scope(winput) as ctx:
-            bundle = await stack.api.load_pack(ctx)  # no exception: the outage is swallowed
-        assert str(bundle.source).lower().endswith("default")
-        assert bundle.domain_profile.outline_skeletons == {}
-        with pytest.raises(PackOutlineMissing):
-            stack.api.outline_entries(bundle, CAPABILITY)
+            with pytest.raises(ProfileUnavailable):
+                await stack.api.load_pack(ctx)
     finally:
         stack.tender.status = 200
+
+
+# -- 6. scope and retrieval for real (Postgres, Qdrant, a Gateway stub) --------------------------------
+async def test_6_reresolve_and_retrieve_run_on_the_real_engine(
+    stack: Stack, scoped_api: RagEngineApi
+) -> None:
+    """Scope is the engine's resolver over seeded ``collections`` rows and an IAM member; retrieval is the
+    engine's pipeline over real Qdrant (dense) and the chunk table (lexical). The Gateway is a stub on HTTP."""
+    from seeding import seed_corpus
+
+    tenant = uuid4()
+    winput, _, art = await seed_run(stack, tenant)
+    await seed_corpus(stack, tenant, UUID(str(winput["tender_id"])))
+    async with scoped_api.scope(winput) as ctx:
+        snapshot = await scoped_api.reresolve(ctx)
+        found = await scoped_api.retrieve(
+            ctx, "deliver the works", section_type="methodology", limit=5
+        )
+    # the tender's collection plus the reference collection that corpus migration 0005 seeds (engine 1.3.2)
+    assert snapshot.collections == 2 and not snapshot.narrowed
+    out = found.outcome
+    assert out.verdict.value == "sufficient" and out.reranker_ran
+    assert {c.chunk_id for c in out.chunks} == {"v1:1", "v1:2"}
+    assert (
+        not out.markers
+    )  # both halves answered, the refiner's JSON was valid, the rerank scored all
+    stored = await row(
+        stack,
+        "SELECT verdict::text AS v, reranker_ran, artefact_id FROM retrieval_sets WHERE id = $1",
+        found.retrieval_set_id,
+    )
+    assert stored is not None and stored["v"] == "sufficient" and stored["artefact_id"] == art
+    conn = await stack.admin()
+    try:
+        halves = await conn.fetch(
+            "SELECT chunk_id, source_half FROM retrieval_set_chunks WHERE retrieval_set_id = $1",
+            found.retrieval_set_id,
+        )
+    finally:
+        await conn.close()
+    assert {r["chunk_id"] for r in halves} == {"v1:1", "v1:2"}
+
+
+async def test_6_another_tenants_chunks_are_never_retrieved_and_no_corpus_is_scope_revoked(
+    stack: Stack, scoped_api: RagEngineApi
+) -> None:
+    """Two tenants share the engine and (by design) one Qdrant: each sees only its own chunk text. A tenant
+    with no collection ends ``ScopeRevoked`` (no fallback to a default scope, SCOPE-6)."""
+    from rag.engine import ScopeRevoked
+    from seeding import seed_corpus
+
+    mine, theirs, empty = uuid4(), uuid4(), uuid4()
+    runs = {}
+    for tenant, text in (
+        (mine, "My tenant text: 18 months"),
+        (theirs, "Their tenant text: 18 months"),
+    ):
+        winput, _, _ = await seed_run(stack, tenant)
+        await seed_corpus(stack, tenant, UUID(str(winput["tender_id"])), (text,))
+        runs[tenant] = winput
+    for tenant, word in ((mine, "My"), (theirs, "Their")):
+        async with scoped_api.scope(runs[tenant]) as ctx:
+            found = await scoped_api.retrieve(ctx, "18 months", section_type="methodology", limit=5)
+        assert [c.text.split()[0] for c in found.outcome.chunks] == [word]
+    winput, _, _ = await seed_run(stack, empty)
+    async with scoped_api.scope(winput) as ctx:
+        with pytest.raises(ScopeRevoked):
+            await scoped_api.reresolve(ctx)

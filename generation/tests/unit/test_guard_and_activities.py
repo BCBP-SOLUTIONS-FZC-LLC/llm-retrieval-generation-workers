@@ -202,3 +202,44 @@ async def test_heartbeats_beat_in_the_background_with_ids_only() -> None:
 
     await env.run(long_call)
     assert len(beats) >= 3 and all(b == ("sec-1", "stage2") for b in beats)
+
+
+async def test_the_guard_feeds_the_load_shedder_only_from_model_calling_activities(
+    monkeypatch,  # noqa: ANN001
+) -> None:
+    """A Gateway answer counts as ok, a quota refusal as refused; `outline` and failures count nothing."""
+    from llm_workers_generation import shedding
+
+    seen: list[bool] = []
+    monkeypatch.setattr(shedding, "record", lambda tenant, *, refused: seen.append(refused))
+    db, raw = await prepared()
+    await run(acts(db).outline, OutlineRequest(raw))  # no model call (LW-9)
+    assert seen == []
+    db.sections[0].update(state="complete", version=True)
+    await run(acts(db).coherence_pass, RunRequest(raw))  # one section: returns early, no model call
+    assert seen == []
+    db.sections[1].update(state="complete", version=True)
+    await run(acts(db).coherence_pass, RunRequest(raw))
+    assert seen == [False]
+    db2, raw2 = await prepared(behaviors={"coherence": ["quota"]})
+    db2.sections[0].update(state="complete", version=True)
+    db2.sections[1].update(state="complete", version=True)
+    await run(acts(db2).coherence_pass, RunRequest(raw2))
+    assert seen == [False, True]
+
+
+async def test_a_failing_translator_still_leaves_a_fixed_error() -> None:
+    db, raw = await prepared()
+    api = FakeEngineApi(db)
+
+    async def boom(ctx):  # noqa: ANN001, ANN202
+        raise RuntimeError(CANARY)
+
+    def bad(exc: Exception) -> Exception:
+        raise RuntimeError(CANARY)
+
+    api.reresolve = boom  # type: ignore[method-assign]
+    api.translate = bad  # type: ignore[method-assign]
+    with pytest.raises(ApplicationError) as e:
+        await run(GenerationActivities(api).run_extraction, RunRequest(raw))
+    assert CANARY not in str(e.value) and e.value.type == errors.ERR_INTERNAL

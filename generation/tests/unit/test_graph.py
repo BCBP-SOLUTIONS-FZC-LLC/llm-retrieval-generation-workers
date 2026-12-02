@@ -106,3 +106,25 @@ async def test_graph_has_no_checkpointer_and_state_carries_no_text() -> None:
     assert all(
         isinstance(n, str) and isinstance(ms, int) and isinstance(c, int) for n, ms, c in trace
     )
+
+
+async def test_each_graph_node_is_a_span_that_holds_no_content() -> None:
+    """§15.2: one span per node, named for the node, carrying only the attempt number."""
+    from fastapicommon.telemetry import TracingConfig, init_tracing, shutdown_tracing
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+    exporter = InMemorySpanExporter()
+    init_tracing(
+        TracingConfig(
+            service_name="llm-workers", domain="llm", environment="test", sample_ratio=1.0
+        ),
+        exporter,
+    )
+    try:
+        trace: list = []
+        await run_section_graph(Steps(), trace)
+    finally:
+        shutdown_tracing()
+    spans = exporter.get_finished_spans()
+    assert {s.name for s in spans} >= {f"section node {n}" for n, _, _ in trace}
+    assert all(set(s.attributes) <= {"llm.attempt"} for s in spans)

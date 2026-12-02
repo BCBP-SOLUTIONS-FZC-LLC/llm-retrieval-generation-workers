@@ -51,6 +51,7 @@ spec:
             - { name: MAX_CONCURRENT_CONTROL_ACTIVITIES, value: {{ $.Values.worker.maxConcurrentControlActivities | quote }} }
             - { name: MAX_CONCURRENT_WORKFLOW_TASKS, value: {{ $.Values.worker.maxConcurrentWorkflowTasks | quote }} }
             - { name: MAX_REPLICAS, value: {{ .maxReplicas | quote }} }
+            - { name: FANOUT_MAX_GLOBAL, value: {{ mul .maxReplicas $.Values.worker.maxConcurrentActivities | quote }} }  # the fleet cap of this queue (§12.2); only a start-up cross-check, the bound itself is tuning.py
             - { name: PAYLOAD_CODEC_KEY_ID, value: {{ required "codecKey.keyId is required" $.Values.codecKey.keyId | quote }} }
             - { name: PAYLOAD_CODEC_KEY_PATH, value: {{ printf "/var/run/codec/%s" $.Values.codecKey.keyId | quote }} }
             - { name: WORKER_SHUTDOWN_GRACE_SECONDS, value: {{ $.Values.worker.shutdownGraceSeconds | quote }} }

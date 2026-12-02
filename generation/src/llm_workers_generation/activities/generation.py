@@ -34,6 +34,7 @@ from llm_workers_generation.activities.engine_api import ERRORS
 from llm_workers_generation.activities.ports import Ctx, EngineApi
 from llm_workers_generation.activities.section_steps import EngineSectionSteps
 from llm_workers_generation.graphs.section_graph import Trace, run_section_graph
+from llm_workers_generation.queues import tier_of_queue
 from llm_workers_generation.types import (
     CoherenceStep,
     CompleteRequest,
@@ -391,6 +392,7 @@ class GenerationActivities:
             gone=ExtractionStep(gone=True),
             terminal=ExtractionStep(skipped_terminal=True),
             quota=ExtractionStep(quota_suspended=True),
+            pausable=True,  # the API pauses extraction runs too (freeze.py), H-4
             beat=("extract",),
         )
 
@@ -511,4 +513,5 @@ def _entry(template: Any, ref: str, section_type: str, is_foundation: bool) -> A
 
 
 def _tier(ctx: Ctx) -> str:
-    return "strict" if ctx.input.residency_mode != "standard" else "standard"
+    """The tier of the queue this activity runs on (the same label as ``slot_wait``)."""
+    return tier_of_queue(activity.info().task_queue).value

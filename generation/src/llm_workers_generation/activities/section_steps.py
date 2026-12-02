@@ -12,12 +12,15 @@ helpers used.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 from uuid import UUID
 
 from llm_models.workers import SectionOutcome, SectionRef
 
 from llm_workers_generation.activities.ports import Ctx, EngineApi
+
+_CODE = re.compile(r"[a-z][a-z0-9_]{0,63}")  # a reason code, never a sentence
 
 DRAFT_DEADLINE_SECONDS = 240.0
 VERIFY_DEADLINE_SECONDS = 240.0
@@ -68,8 +71,9 @@ class EngineSectionSteps:
         return str(self._retrieved.outcome.verdict) == "sufficient"
 
     def insufficient_reason(self) -> str:
-        """A fixed code, never text."""
-        return str(self._retrieved.outcome.verdict_reason or "insufficient_evidence")
+        """A fixed code, never text: the engine's reason is free, so only a code shape passes."""
+        reason = str(self._retrieved.outcome.verdict_reason or "")
+        return reason if _CODE.fullmatch(reason) else "insufficient_evidence"
 
     async def refine(self) -> None:
         """The Instruction Refiner, per section, for a regeneration (D-13). A no-op otherwise."""

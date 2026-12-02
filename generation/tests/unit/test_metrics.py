@@ -31,13 +31,13 @@ ACTIVITY_SIDE = {
     "scope_revoked_total",
     "section_tokens_total",  # replaces tokens_per_section: a histogram must end in _seconds
     "retried_tokens_total",
+    "load_shed_steps",  # a gauge read from the shedder; standard queues only (§12.4)
 }
 # declared in the LLD, built nowhere: there is no event that yields a truthful value (see the tracker)
 NOT_BUILT = {
     "runs_suspended",
     "runs_awaiting_gate",
     "tenants_waiting",
-    "load_shed_steps",
     "cost_per_document",
 }
 
@@ -69,6 +69,7 @@ def test_the_workflow_side_instruments_are_exactly_the_listed_ones() -> None:
 
 def test_the_activity_side_instruments_are_exactly_the_listed_ones(app_registry) -> None:  # noqa: ANN001
     am.app_metrics()  # the instruments are built on first use
+    am.app_metrics().watch_load_shed(lambda: 0, "standard")  # registered only where a shedder runs
     names = {m.name for m in app_registry.collect() if m.name.startswith(PREFIX)}
     # prometheus_client strips the _total of a counter family name
     assert {n.removeprefix(PREFIX) for n in names} == {
@@ -77,11 +78,11 @@ def test_the_activity_side_instruments_are_exactly_the_listed_ones(app_registry)
 
 
 def test_the_25_are_accounted_for_once_each() -> None:
-    """9 on Temporal's meter, 11 on fastapicommon, 5 not built: 25 LLD instruments, each in one place."""
+    """9 on Temporal's meter, 12 on fastapicommon, 4 not built: 25 LLD instruments, each in one place."""
     assert not (
         WORKFLOW_SIDE & ACTIVITY_SIDE or WORKFLOW_SIDE & NOT_BUILT or ACTIVITY_SIDE & NOT_BUILT
     )
-    assert (len(WORKFLOW_SIDE), len(ACTIVITY_SIDE), len(NOT_BUILT)) == (9, 11, 5)
+    assert (len(WORKFLOW_SIDE), len(ACTIVITY_SIDE), len(NOT_BUILT)) == (9, 12, 4)
     assert "tokens_per_section" not in WORKFLOW_SIDE | ACTIVITY_SIDE | NOT_BUILT
 
 
@@ -178,3 +179,39 @@ def test_workflow_side_helpers_accept_only_enums() -> None:
     m.recovered("gate")
     m.breaker("inference_unavailable")
     m.fanout("document", 3)
+
+
+def test_every_alert_names_a_real_metric_and_a_real_runbook() -> None:
+    """The chart's alerts only use families this service registers, and point at a runbook that exists."""
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).parents[3]
+    text = (root / "deploy/helm/llm-workers/templates/monitoring.yaml").read_text()
+    known = {n.removesuffix("_total") for n in WORKFLOW_SIDE | ACTIVITY_SIDE} | {
+        "client_certificate_expiry_seconds"
+    }
+    for name in re.findall(r"llm_workers_([a-z_]+?)(?:_bucket|_count|_total)?[{\[ )]", text):
+        assert name.removesuffix("_total") in known, name
+    for ref in re.findall(r'runbook: "(docs/runbooks/[^"]+)"', text):
+        assert (root / ref).exists(), ref
+    assert text.count("- alert:") == 14
+
+
+def test_readiness_is_live_not_a_one_way_flag() -> None:
+    """Ready needs the flag and every live check (workers running, certificate not expired)."""
+    from llm_workers_generation.observability.ops import Readiness
+
+    alive = {"workers": True, "cert": True}
+    r = Readiness(checks=[lambda: alive["workers"], lambda: alive["cert"]])
+    assert not r.ok()  # not set yet
+    r.ready = True
+    assert r.ok()
+    alive["cert"] = False  # the certificate lapsed: out of rotation
+    assert not r.ok()
+    alive["cert"], alive["workers"] = True, False  # a worker died
+    assert not r.ok()
+
+
+def test_a_missing_certificate_reads_as_expired(tmp_path) -> None:  # noqa: ANN001
+    assert am.certificate_seconds_left(str(tmp_path / "absent.pem")) == 0.0

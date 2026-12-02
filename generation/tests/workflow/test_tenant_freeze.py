@@ -57,3 +57,26 @@ async def test_an_empty_scope_with_a_running_row_still_ends_scope_revoked() -> N
         handle, _ = await s.start(outline_gate=False)
         result = await handle.result()
         assert result["status"] == "failed" and result["failure_reason"] == "scope_revoked"
+
+
+async def test_an_extraction_run_paused_for_a_freeze_waits_and_resumes() -> None:
+    """The API pauses every `generating` run, extraction included (sibling `freeze.py`)."""
+    from uuid import uuid4
+
+    from fake_engine import make_input
+
+    db = FakeDb(behaviors={"scope": ["freeze"]})
+    async with stack(db, queue="llm-extraction") as s:
+        h = await s.client.start_workflow(
+            "ExtractionWorkflow",
+            make_input(kind="extraction", outline_gate=False),
+            id=str(uuid4()),
+            task_queue="llm-extraction",
+        )
+        await s.wait_status("suspended")
+        await asyncio.sleep(0.5)
+        assert db.failure_reason == "tenant_suspended" and db.count("fail_run") == 0
+        assert db.count("suspend_for_quota") == 0  # the row was the pause, not a quota
+        db.frozen = False
+        await s.resume(h)
+        assert (await h.result())["status"] == "complete"

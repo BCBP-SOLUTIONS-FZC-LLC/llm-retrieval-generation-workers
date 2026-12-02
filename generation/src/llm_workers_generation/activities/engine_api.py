@@ -26,6 +26,8 @@ from uuid import UUID
 
 import rag.engine as engine
 
+from llm_workers_generation import shedding
+
 ERRORS = engine  # the engine's typed errors: engine.QuotaRefused, engine.RunGone, ...
 
 
@@ -110,6 +112,7 @@ class RagEngineApi:
         deadline_seconds: float,
     ) -> Any:
         """One model call."""
+        shedding.reached_gateway()
         return await engine.call_model(
             ctx,
             task,
@@ -130,6 +133,7 @@ class RagEngineApi:
         attempt: int,
     ) -> Any:
         """The verification ladder."""
+        shedding.reached_gateway()
         return await engine.verify(
             ctx,
             request,

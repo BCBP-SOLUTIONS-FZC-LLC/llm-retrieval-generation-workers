@@ -71,28 +71,45 @@ class SectionWorkflow:
             delay = min(delay * 2, float(tuning.ACQUIRE_BACKOFF_MAX_SECONDS))
 
     async def _write(self, job: SectionJob, queue: str) -> SectionOutcome:
-        try:
-            written: SectionOutcome = await workflow.execute_activity(
-                "write_section",
-                job,
-                result_type=SectionOutcome,
-                task_queue=queue,
-                start_to_close_timeout=timedelta(seconds=WORK.start_to_close),
-                heartbeat_timeout=timedelta(seconds=tuning.ACTIVITY_HEARTBEAT_SECONDS),
-                retry_policy=RetryPolicy(
-                    initial_interval=timedelta(seconds=WORK.initial),
-                    backoff_coefficient=2.0,
-                    maximum_interval=timedelta(seconds=WORK.maximum),
-                    maximum_attempts=WORK.attempts,
-                    non_retryable_error_types=list(errors.NON_RETRYABLE),
-                ),
-                cancellation_type=workflow.ActivityCancellationType.TRY_CANCEL,
-            )
-            return written
-        except ActivityError as exc:
-            if is_cancelled_exception(exc):
-                raise  # the parent cancelled this section: not a failure, nothing to close (WB-6)
-            return await self._close_failed(job, queue, exc)
+        """Write the section.
+
+        ``TenantAccessSuspended`` is waited out as the parent does (IAM's cache lives up to 330 s;
+        see ``RunWorkflowBase._call``), then the section closes failed with ``tenant_suspended``,
+        a reason that ends the whole run.
+        """
+        grace_ends: float | None = None
+        delay = float(tuning.TENANT_ACCESS_BACKOFF_FIRST_SECONDS)
+        while True:
+            try:
+                written: SectionOutcome = await workflow.execute_activity(
+                    "write_section",
+                    job,
+                    result_type=SectionOutcome,
+                    task_queue=queue,
+                    start_to_close_timeout=timedelta(seconds=WORK.start_to_close),
+                    heartbeat_timeout=timedelta(seconds=tuning.ACTIVITY_HEARTBEAT_SECONDS),
+                    retry_policy=RetryPolicy(
+                        initial_interval=timedelta(seconds=WORK.initial),
+                        backoff_coefficient=2.0,
+                        maximum_interval=timedelta(seconds=WORK.maximum),
+                        maximum_attempts=WORK.attempts,
+                        non_retryable_error_types=list(errors.NON_RETRYABLE),
+                    ),
+                    cancellation_type=workflow.ActivityCancellationType.TRY_CANCEL,
+                )
+                return written
+            except ActivityError as exc:
+                if is_cancelled_exception(exc):
+                    raise  # the parent cancelled it: not a failure, nothing to close (WB-6)
+                now = workflow.time()
+                if error_type(exc) == errors.ERR_TENANT_SUSPENDED:
+                    if grace_ends is None:
+                        grace_ends = now + tuning.TENANT_ACCESS_GRACE_SECONDS
+                    if now < grace_ends:
+                        await workflow.sleep(delay)
+                        delay = min(delay * 2, float(tuning.TENANT_ACCESS_BACKOFF_MAX_SECONDS))
+                        continue
+                return await self._close_failed(job, queue, exc)
 
     async def _close_failed(
         self, job: SectionJob, queue: str, exc: ActivityError
@@ -106,6 +123,7 @@ class SectionWorkflow:
             task_queue=control_queue(queue),
             start_to_close_timeout=timedelta(seconds=WRITE.start_to_close),
             retry_policy=RetryPolicy(maximum_attempts=WRITE.attempts),
+            cancellation_type=workflow.ActivityCancellationType.TRY_CANCEL,
         )
         return SectionOutcome(job.section_id, "failed", failure_reason=reason)
 
@@ -119,6 +137,7 @@ class SectionWorkflow:
                 task_queue=control,
                 start_to_close_timeout=timedelta(seconds=WRITE.start_to_close),
                 retry_policy=RetryPolicy(maximum_attempts=WRITE.attempts),
+                cancellation_type=workflow.ActivityCancellationType.TRY_CANCEL,
             )
         except ActivityError:
             pass  # the lease reaper frees it (TENANT_SLOT_LEASE_SECONDS)

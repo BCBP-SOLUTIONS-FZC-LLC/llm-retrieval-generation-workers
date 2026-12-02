@@ -1,3 +1,5 @@
+> Mirror of the sibling's `docs/worker-pool-contract.md` at `origin/main` 7d72479 (rev 2.170) with one local clause (restricted-Tender recipients) and the instruction length corrected to the sibling LLD's 8000. Where it differs from the sibling's later branch (engine 1.4.0, rev 2.178-2.179: cancel reason codes, `regime` and `structure`, `ContentIntegrityFailure`) see `worker-pool-questions-for-teams.md` FC-7 and LLD §4.4; those are not merged or tagged.
+
 # Worker Pool contract (what retrieval-generation sends and relies on)
 
 Source: `docs/lld/llm-lld-retrieval-generation-service.md` §9 (execution model, §9.2 input, §9.3 WP-*, §9.4 gate),
@@ -11,10 +13,10 @@ confirmed by the Worker Pool owner.
 
 | Argument | Value |
 |---|---|
-| Namespace | `llm-generation` (`TEMPORAL_NAMESPACE`). **Required outside `local`, `dev` and `test`** (one namespace per environment on the shared cluster). mTLS with `TEMPORAL_TLS_CERT_PATH` and `TEMPORAL_TLS_KEY_PATH`; the system CA store is trusted and there is no CA path (WE-3, IA-1); a certificate needs its key. The names are this service's choice until the Workflow team confirms theirs |
-| Workflow type | `GenerationWorkflow` (W-1, A-5) or `ExtractionWorkflow` (W-6). Fixed by the workers LLD (LW-2, rev 0.2, draft) |
+| Namespace | `llm-generation` (`TEMPORAL_NAMESPACE`). **Required outside `local`, `dev` and `test`** (one namespace per environment on the shared cluster). mTLS with `TEMPORAL_TLS_CERT_PATH` and `TEMPORAL_TLS_KEY_PATH`, the system certificate store is trusted and there is no CA path (WE-3); a certificate needs its key. The names are this service's choice until the Workflow team confirms theirs |
+| Workflow type | `GenerationWorkflow` (W-1, A-5) or `ExtractionWorkflow` (W-6). Fixed by the workers LLD (LW-2) |
 | `workflow_id` | `generation_runs.workflow_id` (RUN-2): `{artefact_id}` for an original, `regen:{base_version_id}` for an A-5 regeneration. Unique per tenant (`uq_run_workflow`) |
-| Task queue (WP-10) **(names assumed until the platform team names the namespaces and confirms them, workers LLD PL-9)** | Six, by run kind then tier: generation `llm-generation`, `llm-generation-enterprise` (`plan = enterprise`, compared in lower case against `ENTERPRISE_PLANS`), `llm-generation-strict` (any non-standard `residency_mode`; strict wins over plan); extraction (W-6, `kind = extraction`) `llm-extraction`, `llm-extraction-enterprise`, `llm-extraction-strict`. Names come from `TEMPORAL_TASK_QUEUE*` |
+| Task queue (WP-10) **(names assumed until the platform team names the namespaces and confirms them, workers LLD PL-9)** | Six, by run kind then tier: generation `llm-generation`, `llm-generation-enterprise` (the tenant's grant, `dedicated_workflow_queue` in Entitlements' `feature_flags`, read once at run start and stored as `run_input.dedicated_queue`; **where it cannot be read, or no address is configured, `plan = enterprise`**, compared in lower case against `ENTERPRISE_PLANS`; rev 2.169), `llm-generation-strict` (any non-standard `residency_mode`; strict wins over plan); extraction (W-6, `kind = extraction`) `llm-extraction`, `llm-extraction-enterprise`, `llm-extraction-strict`. Names come from `TEMPORAL_TASK_QUEUE*`. A missing or unknown `plan` (anything but `starter`, `pro`, `enterprise`) is refused, `403 PLAN_NOT_RECOGNISED`, for every residency, before a queue is chosen (H-9, rev 2.156). **The worker follows the queue the run is on and reads neither the grant nor `dedicated_queue`** (the key is API-internal, never sent to Temporal, and is in the worker input's known keys from engine 1.3.2) |
 | Id reuse / conflict policy | W-1, W-6, A-5, orphan sweep: `REJECT_DUPLICATE` + `FAIL`; `WorkflowAlreadyStarted` is treated as success (ASYNC-2). W-8 only: `ALLOW_DUPLICATE` + `FAIL` (a closed id may be reused, a live one answers `409`) |
 | Timeout / retry | 2 s per call, 2 retries with backoff (0.2 s, 0.5 s); failure is `503 WORKFLOW_ENGINE_UNAVAILABLE` and leaves the run `pending` (recoverable by the orphan sweep) |
 | Input | `GenerationWorkflowInput`, below. The same JSON is stored in `generation_runs.run_input`, so a lost workflow restarts with it (RUN-8). **What Temporal receives differs in one key:** the reviewer's `instruction` is replaced by `instruction_ref` (the generation run id) on every start, so the words never reach Temporal history (ASYNC-12). The Worker Pool decodes both forms with `llm_models.workers.GenerationWorkflowInput.from_dict` and reads the words back through `rag.engine.refine_instruction` |
@@ -24,12 +26,13 @@ confirmed by the Worker Pool owner.
 ```
 tenant_id, tender_id, principal_id, trace_id, correlation_id
 artefact_id, generation_run_id, capability, target_ref, requested_mode
+domain          (optional) the Domain key the request named; the profile is read for it; absent on an older run
 plan, residency_mode, domain_profile_version, language_pack_version   // pinned for the run (ASYNC-3)
 scope_seed { tender_id, collection_ids[], collection_types[] }        // a seed, never an authority (ASYNC-6)
 kind            "document" | "extraction"
 outline_gate    bool (a pack may force true)
 origin          "original" | "regeneration"
-base_version_id (regeneration) , instruction (A-5: the reviewer's own words, <= 2000 chars; stored only, sent as instruction_ref)
+base_version_id (regeneration) , instruction (A-5: the reviewer's own words, <= 8000 chars per the sibling LLD §5.2 (the sibling's contract copy said 2000 at 7d72479, fixed on their branch); stored only, sent as instruction_ref)
 schema_ref, trigger_document_version_id   (W-6 only)
 recipients[ {kind, id} ]                  // echoed on every event of the run (LD-83, provisional). On a restricted Tender only users (kind user) who hold a grant are named, never a department (Tender, 27 November 2026)
 ```
@@ -41,7 +44,7 @@ per section and re-resolve scope (WP-4, SCOPE-3). A-6 (section regeneration) is 
 ## 2. Signals (all raised **after** the row transaction commits, LD-88)
 
 Addressed to the run's `workflow_id`. A signal to a workflow that no longer exists is reported to the caller as `503`
-(the run is a zombie; W-8 restarts it).
+(the run is a zombie; W-8 restarts it). The `zombie-runs` sweep (LLD §21.2, rev 2.165) alerts on such a run: a `suspended` or `awaiting_outline_approval` run whose workflow is not running.
 
 | Signal (names fixed by the workers LLD, LW-2) | Payload | Raised by | What the workflow does |
 |---|---|---|---|
@@ -74,6 +77,15 @@ The Worker Pool writes (as `rag_activity`): `pending -> outline_building`, `outl
 (WP-16), `suspended_at` (migration 0006: written on entering `suspended`, cleared on leaving it), the section rows and versions
 (and a `DELETE` of a `pending` section with no version, for an outline revision; a trigger refuses any other delete),
 `document_facts`, `fact_conflicts` (detection), `graph_checkpoints`, the verification rows, and the outbox rows for the events below.
+The API service writes one more edge (rev 2.160, the freeze pause, workers H-4): on a tenant freeze it moves each of the
+tenant's `generating` async runs to `suspended` with `failure_reason = tenant_suspended` and `suspended_at`, then freezes the
+collections; on a reactivation it moves them back to `generating` (reason and `suspended_at` cleared) and raises `resume`. **No
+signal marks the pause: the row is the contract.** A section whose re-resolution is empty reads the row; `suspended` with
+`tenant_suspended` is a suspension, not `scope_revoked`. Only `generating` runs pause (an outline-phase run keeps today's
+behaviour). The reactivation does not read IAM: the workflow re-resolves at its next section, and a lost `resume` is recovered
+by its hourly row read. A run suspended on quota is never resumed by a reactivation, and a run paused by a freeze is never
+resumed by a quota restore.
+
 The artefact moves `pending -> generating` (an A-5 run: `complete -> generating`, and back to `complete` on failure, AS-7) when the
 run's first stage begins, so the orphan sweep, which selects `pending` artefacts, never restarts a live gated run.
 
@@ -112,8 +124,9 @@ principal and the `recipients` from the run input.
 
 * **Failed start (ASYNC-2).** The shell, run and `GenerationStarted` are committed; the run stays `pending`. A client retry with
   the same `Idempotency-Key` (W-1/W-6) or the same `base_version_id` (A-5) starts it again; the orphan sweep starts a `pending`
-  *artefact* again under the same `workflow_id` from `run_input` once (`ORPHAN_PENDING_SECONDS`). **Gap:** an A-5 run is `pending`
-  on an artefact that is `complete`, which the sweep does not select; only the client's repeat recovers it.
+  *artefact* again under the same `workflow_id` from `run_input` once (`ORPHAN_PENDING_SECONDS`). The sweep also starts an A-5 run
+  stranded `pending` on a `complete` artefact (found by its run), once; after a second failure it fails the run only, the
+  artefact keeps its version, and `GenerationFailed` is published (rev 2.156).
 * **Lost workflow (W-8, §18.9).** `POST /api/v1/operator/generations/{id}/rematerialise` (operator only, ticket required) starts the
   workflow again under the same id from `run_input` for a run `suspended`, `awaiting_outline_approval` or `generating` (a live workflow answers `409`, so a healthy run is never started twice); the new workflow
   continues from `current_stage`, re-arms the gate timer from `gate_expires_at`, and skips every `complete` section.
@@ -122,8 +135,10 @@ principal and the `recipients` from the run input.
 * **Signal lost after commit.** A repeat of W-3, W-4 (same `outline_version` and outline) or W-5 re-raises the signal while the
   row still reads the post-state. W-7 does not: a lost W-7 signal leaves the run `generating`, indistinguishable from a normal one,
   and an operator can restart it with W-8, which now accepts a `generating` run (§5.7.14). The quiet-async-runs sweep (§21.2,
-  `QUIET_ASYNC_RUN_SECONDS`) alerts when such a run has no run or section write for an hour; the zombie-run sweep for
-  `suspended` / `awaiting_outline_approval` runs is still not built (it needs Temporal's liveness). Recorded in the implementation plan.
+  `QUIET_ASYNC_RUN_SECONDS`) alerts when such a run has no run or section write for an hour; the `zombie-runs` sweep
+  (hourly, LLD §21.2, rev 2.165) alerts on a `suspended` / `awaiting_outline_approval` run whose workflow is not running, by asking
+  the engine whether the id's latest execution is running (read-only; the one read of Temporal, a recorded deviation from LD-88). It alerts and
+  never restarts: restarting is W-8, an operator's call. The workers' proposal that the sweep restart lost runs itself is open for the TL.
 * **Purge and offboarding.** A tender purge and a tenant purge send a best-effort `cancel` to the live workflows of the scope
   before they delete the rows (`WorkflowCanceller`); a failed signal never blocks the erasure. A worker whose rows are gone gets
   `RunGone` from the engine and ends quietly.
@@ -139,11 +154,12 @@ this distribution, `rag.engine`, and the stdlib-only plain types `llm_models.wor
 |---|---|
 | Public API, version `ENGINE_API_VERSION` (semantic) | `src/rag/engine/__init__.py` (`__all__`) |
 | Recorded shape, compared by a contract test here and in `llm-workers` (WB-4) | `src/rag/engine/engine_api_v1.json`, regenerated with `python -m rag.engine.snapshot` |
+| Metrics identity (1.2.0) | The engine's Tier 3 metrics are named `<domain>_<service>_<metric>` from the identity fastapicommon holds when `build_engine` runs, so a worker that initialises `llm-workers` first gets `llm_workers_*` and may pass `enable_metrics=True`. That flag also enables eventcommon's `platform_*` outbox metrics in the worker | `observability/prefix.py` |
 | Run writes | `begin_stage`, `suspend_for_quota`, `complete_run`, `fail_run`, `run_state` (`runs.py`) |
-| Outline and sections | `save_outline` (gated or not), `begin_section`, `save_section`, `save_section_gap`, `fail_section` (`sections.py`) |
+| Outline and sections | `save_outline` (gated or not), `begin_section`, `save_section`, `save_section_gap`, `fail_section`, `load_section_text` (`sections.py`) |
 | Facts, coherence, version | `record_facts` (supersedes first, `DF-2`), `record_coherence`, `mint_document_version`, `record_checkpoint` (names, timings and counts only) (`documents.py`) |
 | Building blocks | `load_pack` (the pinned version), `reresolve`, `retrieve`, `compose_prompt`, `call_model`, `verify`, `refine_instruction`, `run_extraction` (`blocks.py`) |
-| Errors (no Temporal import, WB-7) | `RunGone`, `RunTerminal`, `QuotaRefused`, `ScopeRevoked`, `ResidencyRefused`, `SchemaViolation`, `InferenceUnavailable`, `NothingToMint` |
+| Errors (no Temporal import, WB-7) | `RunGone`, `RunTerminal`, `QuotaRefused`, `ScopeRevoked`, `ResidencyRefused`, `SchemaViolation`, `InferenceUnavailable`, `ContentUnavailable`, `ProfileUnavailable`, `ProfileVersionNotFound`, `IamUnavailable`, `IamRefused`, `TenantAccessSuspended`, `TenantInactive`, `TenantReadOnly`, `NothingToMint` |
 | Composition root, no application and no lifespan | `rag.engine.bootstrap.build_engine(settings)` |
 
 Every write function takes the run's row `FOR UPDATE`, applies the domain machine, publishes its event in the same transaction,

@@ -4,6 +4,8 @@ import ast
 import re
 from pathlib import Path
 
+import pytest
+
 SRC = Path(__file__).parents[2] / "src" / "llm_workers_generation"
 
 SANDBOX_SAFE_OWN = (
@@ -95,12 +97,13 @@ def test_wb1_only_engine_api_imports_the_engine() -> None:
 
 def test_wd4_engine_never_imports_this_package() -> None:
     sibling = Path(__file__).parents[4] / "llm-retrieval-generation" / "src" / "rag" / "engine"
-    if sibling.exists():
-        for f in sibling.rglob("*.py"):
-            assert not any(m.startswith("llm_workers") for m in imports(f))
-            assert "temporalio" not in imports(f) and not any(
-                m.startswith("temporalio") for m in imports(f)
-            )  # WB-7
+    if not sibling.exists():
+        pytest.skip("the sibling repository is not checked out next to this one (rule WD-4 is E)")
+    for f in sibling.rglob("*.py"):
+        assert not any(m.startswith("llm_workers") for m in imports(f))
+        assert "temporalio" not in imports(f) and not any(
+            m.startswith("temporalio") for m in imports(f)
+        )  # WB-7
 
 
 def test_rule1_no_module_imports_a_logging_metrics_or_tracing_sdk_directly() -> None:

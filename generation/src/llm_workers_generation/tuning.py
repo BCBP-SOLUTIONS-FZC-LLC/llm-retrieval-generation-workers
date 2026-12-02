@@ -41,6 +41,12 @@ ACQUIRE_BACKOFF_MAX_SECONDS = (
 # Waits (§8.2, §8.5, §9.1)
 WAIT_RECONCILE_SECONDS = 3600
 SUSPEND_MAX_DAYS = 30
+# IAM answers "suspended" from a cache of up to 330 s (300 s plus 30 s jitter) after a freeze, and
+# again after a reactivation. A step that gets it waits this long, backing off, for the run's row
+# to say what is true, then fails the run ``tenant_suspended``. A starting value, to confirm.
+TENANT_ACCESS_GRACE_SECONDS = 600
+TENANT_ACCESS_BACKOFF_FIRST_SECONDS = 15
+TENANT_ACCESS_BACKOFF_MAX_SECONDS = 60
 REVIEW_GATE_DAYS = 30  # tenant-configurable in the engine; here only for the patch-retention rule
 
 # Run bounds (§6.1, WW-3, WW-4, §13.2)
