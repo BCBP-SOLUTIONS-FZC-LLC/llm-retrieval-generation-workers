@@ -98,7 +98,5 @@ async def test_a_nondeterministic_change_is_caught() -> None:
 
 
 async def test_committed_fixture_histories_replay() -> None:
-    """CI replays every history committed under ``tests/replay/histories`` (nightly export lands here)."""
-    if not FIXTURES.exists():
-        pytest.skip("no committed histories yet: the first release records them")
-    assert await replay_directory(FIXTURES) >= 0
+    """CI replays every history committed under ``tests/replay/histories`` (``make record-histories``)."""
+    assert await replay_directory(FIXTURES) >= 10  # the recorder writes 11; none may go missing

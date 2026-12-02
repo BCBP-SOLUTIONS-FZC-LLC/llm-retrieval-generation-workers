@@ -15,6 +15,8 @@ from prometheus_client import CollectorRegistry
 
 
 def settings(**kw: object) -> Settings:
+    kw.setdefault("temporal_tls_cert_path", "/c")  # required outside local; irrelevant here
+    kw.setdefault("temporal_tls_key_path", "/t")
     return Settings(worker_kind="generation", worker_tier="standard", **kw)  # type: ignore[arg-type]
 
 
@@ -23,6 +25,8 @@ PROD = settings(
     temporal_namespace="ns",
     payload_codec_key_id="k",
     payload_codec_key_path="/k",
+    temporal_tls_cert_path="/c",
+    temporal_tls_key_path="/t",
 )
 
 

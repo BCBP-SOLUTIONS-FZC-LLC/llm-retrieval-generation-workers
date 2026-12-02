@@ -54,4 +54,54 @@ spec:
           for: 15m
           labels: { severity: ticket }
           annotations: { summary: "The Temporal client certificate expires in under 14 days (or cannot be read)", runbook: "docs/runbooks/expiring-temporal-certificate.md" }
+        - alert: LlmWorkersScheduleToStartSlow
+          # the SDK reports this histogram in milliseconds (durations_as_seconds is off; the bucket bounds in
+          # the real scrape are 100, 500, 1000 ...), so 30 seconds is 30000
+          expr: histogram_quantile(0.95, sum by (le, task_queue) (rate(temporal_activity_schedule_to_start_latency_bucket{task_queue=~"llm-(generation|extraction).*"}[10m]))) > 30000
+          for: 10m
+          labels: { severity: ticket }
+          annotations: { summary: "Activities wait more than 30 seconds for a worker (95th percentile)", runbook: "docs/runbooks/stuck-queue.md" }
+        - alert: LlmWorkersWorkflowTaskFailures
+          # usually a non-determinism error after a deploy (LLD 15.4)
+          expr: sum by (task_queue) (increase(temporal_workflow_task_execution_failed{task_queue=~"llm-(generation|extraction).*"}[5m])) > 0
+          labels: { severity: page }
+          annotations: { summary: "Workflow tasks are failing: read the failure reason, roll back if a deploy caused it", runbook: "docs/runbooks/non-determinism-after-deploy.md" }
+        - alert: LlmWorkersControlQueueSlow
+          # control queues carry approvals and terminal writes: a wait of 30 seconds means they are stuck (milliseconds)
+          expr: histogram_quantile(0.95, sum by (le, task_queue) (rate(temporal_activity_schedule_to_start_latency_bucket{task_queue=~"llm-(generation|extraction).*-control"}[5m]))) > 30000
+          for: 2m
+          labels: { severity: page }
+          annotations: { summary: "Approvals and terminal writes wait for a worker on a control queue", runbook: "docs/runbooks/stuck-queue.md" }
+        - alert: LlmWorkersQueueBacklogStandard
+          # a worker-side proxy for the cluster's backlog age (the server's own metric is the Workflow Engine team's): 5 minutes
+          expr: histogram_quantile(0.95, sum by (le, task_queue) (rate(temporal_activity_schedule_to_start_latency_bucket{task_queue=~"llm-(generation|extraction)"}[10m]))) > 300000
+          for: 5m
+          labels: { severity: page }
+          annotations: { summary: "A standard queue's tasks wait more than 5 minutes (worker-side proxy for backlog age)", runbook: "docs/runbooks/stuck-queue.md" }
+        - alert: LlmWorkersQueueBacklogDedicated
+          expr: histogram_quantile(0.95, sum by (le, task_queue) (rate(temporal_activity_schedule_to_start_latency_bucket{task_queue=~"llm-(generation|extraction)-(enterprise|strict)"}[10m]))) > 300000
+          for: 5m
+          labels: { severity: ticket }
+          annotations: { summary: "A dedicated queue's tasks wait more than 5 minutes (worker-side proxy for backlog age)", runbook: "docs/runbooks/stuck-queue.md" }
+        - alert: LlmWorkersGateExpiriesRising
+          # a day's expiries above twice the weekly daily average, and at least 3
+          expr: increase(llm_workers_gate_expired_total[1d]) >= 3 and increase(llm_workers_gate_expired_total[1d]) > 2 * increase(llm_workers_gate_expired_total[7d]) / 7
+          labels: { severity: ticket }
+          annotations: { summary: "Outline gates are expiring more than the weekly norm", runbook: "docs/runbooks/quiet-async-run.md" }
+        # SLO burn (docs/slo.md): the section objective (95% within 3 minutes) at its STARTING value, not calibrated.
+        # Both windows are tickets until the load run calibrates the objective; then the fast one becomes a page.
+        - alert: LlmWorkersSectionSloFastBurn
+          expr: |
+            (1 - sum(rate(llm_workers_section_duration_seconds_bucket{le="180"}[1h])) / sum(rate(llm_workers_section_duration_seconds_count[1h]))) > 14.4 * 0.05
+            and
+            (1 - sum(rate(llm_workers_section_duration_seconds_bucket{le="180"}[5m])) / sum(rate(llm_workers_section_duration_seconds_count[5m]))) > 14.4 * 0.05
+          labels: { severity: ticket }
+          annotations: { summary: "Sections are slower than 3 minutes at 14x the allowed rate (starting objective, uncalibrated)", runbook: "docs/runbooks/stuck-queue.md" }
+        - alert: LlmWorkersSectionSloSlowBurn
+          expr: |
+            (1 - sum(rate(llm_workers_section_duration_seconds_bucket{le="180"}[6h])) / sum(rate(llm_workers_section_duration_seconds_count[6h]))) > 6 * 0.05
+            and
+            (1 - sum(rate(llm_workers_section_duration_seconds_bucket{le="180"}[30m])) / sum(rate(llm_workers_section_duration_seconds_count[30m]))) > 6 * 0.05
+          labels: { severity: ticket }
+          annotations: { summary: "Sections are slower than 3 minutes at 6x the allowed rate (starting objective, uncalibrated)", runbook: "docs/runbooks/stuck-queue.md" }
 {{- end }}

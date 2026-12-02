@@ -4,9 +4,12 @@
 
 * ``RunGone`` and ``RunTerminal`` are *results* (a flag), counted, never raised (P0-6, WB-6).
 * ``QuotaRefused`` is a *result* where the activity can suspend (WA-17).
-* ``ScopeRevoked`` is the same kind of result where the activity is ``pausable`` and the run's row
-  says the API paused it for a tenant freeze (``suspended`` with ``tenant_suspended``): the API
-  commits that row before it freezes the collections, so the row is the truth (WW-1, H-4).
+* ``ScopeRevoked`` and ``TenantAccessSuspended`` are the same kind of result where the activity is
+  ``pausable`` and the run's row says the API paused it for a tenant freeze (``suspended`` with
+  ``tenant_suspended``): the API commits that row before it freezes the collections, so the row is
+  the truth (WW-1, H-4). IAM can answer "suspended" while the row still says ``generating`` (its
+  cache lives up to 330 s, before and after a freeze): then ``TenantAccessSuspended`` is raised and
+  the workflow waits it out (``tuning.TENANT_ACCESS_GRACE_SECONDS``).
 * everything else becomes ``ApplicationError(type=<code>, message=<fixed text>)`` with **no
   details and no chaining** (``from None``), so engine exception text never reaches history.
 
@@ -21,11 +24,17 @@ from typing import Any
 
 from temporalio.exceptions import ApplicationError
 
-from llm_workers_generation import errors
+from llm_workers_generation import errors, shedding
 from llm_workers_generation.activities.engine_api import ERRORS, EngineApiGap, PackOutlineMissing
 from llm_workers_generation.activities.heartbeat import heartbeating
 from llm_workers_generation.activities.ports import Ctx, EngineApi
 from llm_workers_generation.observability.app_metrics import AppMetrics, app_metrics
+
+# The activities that call the Gateway: the load shedder counts their attempts (§12.4, LW-17).
+# Not ``outline``: it makes no model call (LW-9), so counting it would dilute the refusal share.
+GATEWAY_ACTIVITIES = frozenset(
+    {"write_section", "capture_facts", "coherence_pass", "run_extraction"}
+)
 
 # An exception from one of these modules is a store failure (retryable). The same modules are
 # blocked from import by ``tests/unit/test_architecture.py``, whose list must contain every entry.
@@ -51,6 +60,20 @@ def code_for(api: EngineApi, exc: Exception) -> tuple[str, bool]:
     mapped = api.translate(exc)
     if isinstance(mapped, ERRORS.ScopeRevoked):
         return errors.ERR_SCOPE_REVOKED, True
+    if isinstance(mapped, ERRORS.TenantAccessSuspended):
+        return errors.ERR_TENANT_SUSPENDED, True
+    if isinstance(mapped, ERRORS.TenantInactive):
+        return errors.ERR_TENANT_INACTIVE, True
+    if isinstance(mapped, ERRORS.TenantReadOnly):
+        return errors.ERR_TENANT_READ_ONLY, True
+    if isinstance(mapped, ERRORS.IamRefused):
+        return errors.ERR_IAM_REFUSED, True  # a contract or configuration fault: alert, no retry
+    if isinstance(mapped, ERRORS.IamUnavailable):
+        return errors.ERR_IAM_UNAVAILABLE, False  # never read as "not a member"
+    if isinstance(mapped, ERRORS.ProfileVersionNotFound):
+        return errors.ERR_PROFILE_NOT_FOUND, True  # a published version is never removed: alert
+    if isinstance(mapped, ERRORS.ProfileUnavailable):
+        return errors.ERR_PROFILE_UNAVAILABLE, False  # a Tender outage is a retry, never a default
     if isinstance(mapped, ERRORS.ResidencyRefused):
         return errors.ERR_RESIDENCY, True
     if isinstance(mapped, ERRORS.SchemaViolation):
@@ -108,28 +131,41 @@ async def run_activity[R](
 ) -> R:
     """Run ``body`` in the run's scope with heartbeats (if ``beat``) and the §4.4 mapping."""
     started = time.monotonic()
+    box = shedding.begin_attempt()
     try:
         async with api.scope(run_input) as ctx:
             if beat is None:
-                return await body(ctx)
-            async with heartbeating(*beat):
-                return await body(ctx)
+                answer = await body(ctx)
+            else:
+                async with heartbeating(*beat):
+                    answer = await body(ctx)
+        if name in GATEWAY_ACTIVITIES and box[0]:  # the Gateway answered (§12.4)
+            shedding.record(str(run_input.get("tenant_id", "")), refused=False)
+        return answer
     except Exception as exc:
-        mapped = api.translate(exc)
+        try:
+            mapped = api.translate(exc)
+        except Exception:  # noqa: BLE001 - a failing translator must not leak the original text
+            metrics.activity_failed(name, errors.ERR_INTERNAL)
+            raise safe_error(errors.ERR_INTERNAL, non_retryable=False) from None
         if isinstance(mapped, ERRORS.RunGone):
             metrics.gone(name)
             return gone
         if isinstance(mapped, ERRORS.RunTerminal):
             return terminal
         if isinstance(mapped, ERRORS.QuotaRefused) and quota is not None:
+            if name in GATEWAY_ACTIVITIES:
+                shedding.record(str(run_input.get("tenant_id", "")), refused=True)
             return quota
         if (
             pausable
             and quota is not None
-            and isinstance(mapped, ERRORS.ScopeRevoked)
+            and isinstance(mapped, ERRORS.ScopeRevoked | ERRORS.TenantAccessSuspended)
             and await _paused_for_freeze(api, run_input)
         ):
             return quota
+        if name in GATEWAY_ACTIVITIES and box[0]:  # reached the Gateway, failed for another reason
+            shedding.record(str(run_input.get("tenant_id", "")), refused=False)
         code, non_retryable = code_for(api, exc)
         metrics.activity_failed(name, code)
         raise safe_error(code, non_retryable=non_retryable) from None

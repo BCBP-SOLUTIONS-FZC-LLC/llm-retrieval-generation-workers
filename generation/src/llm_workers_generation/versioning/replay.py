@@ -31,5 +31,10 @@ async def replay_histories(histories: list[WorkflowHistory]) -> None:
 async def replay_directory(directory: Path) -> int:
     """Replay every ``*.json`` history in ``directory``. Returns how many were replayed."""
     files = sorted(directory.glob("*.json"))  # noqa: ASYNC240 - a test-time directory read
-    await replay_histories([WorkflowHistory.from_json(f.stem, f.read_text()) for f in files])
+    # a file is ``<scenario>--<workflow id, ":" written "~">.json``; child ids derive from the
+    # parent's, so the id must be the real one
+    ids = [f.stem.split("--", 1)[-1].replace("~", ":") for f in files]
+    await replay_histories(
+        [WorkflowHistory.from_json(i, f.read_text()) for i, f in zip(ids, files, strict=True)]
+    )
     return len(files)

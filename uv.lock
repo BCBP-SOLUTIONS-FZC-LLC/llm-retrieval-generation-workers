@@ -920,7 +920,7 @@ requires-dist = [
     { name = "platform-fastapicommon", specifier = ">=0.6.0,<0.7" },
     { name = "pydantic", specifier = ">=2.9,<3" },
     { name = "pydantic-settings", specifier = ">=2.2" },
-    { name = "retrieval-generation", git = "ssh://git@github.com/BCBP-SOLUTIONS-FZC-LLC/llm-retrieval-generation.git?tag=engine-v1.1.0" },
+    { name = "retrieval-generation", git = "ssh://git@github.com/BCBP-SOLUTIONS-FZC-LLC/llm-retrieval-generation.git?tag=engine-v1.3.2" },
     { name = "temporalio", specifier = ">=1.37,<2" },
     { name = "uvicorn", specifier = ">=0.29" },
 ]
@@ -1623,7 +1623,7 @@ wheels = [
 [[package]]
 name = "retrieval-generation"
 version = "0.1.0"
-source = { git = "ssh://git@github.com/BCBP-SOLUTIONS-FZC-LLC/llm-retrieval-generation.git?tag=engine-v1.1.0#b6b92e67031fa0f0e39656923c0f73682aea0ba0" }
+source = { git = "ssh://git@github.com/BCBP-SOLUTIONS-FZC-LLC/llm-retrieval-generation.git?tag=engine-v1.3.2#7d72479cc1855531cb8c1dbcd8e84e73886c5d1b" }
 dependencies = [
     { name = "boto3" },
     { name = "eventcommon" },

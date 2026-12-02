@@ -23,8 +23,8 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from collections.abc import Iterator
-from dataclasses import dataclass
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
 
 import uvicorn
 from fastapi import FastAPI
@@ -34,15 +34,25 @@ from fastapicommon.metrics import metrics_router
 
 @dataclass(slots=True)
 class Readiness:
-    """What ``/ready`` reports: set once both workers poll, cleared when the stop begins."""
+    """What ``/ready`` reports: set once both workers poll, cleared when the stop begins.
+
+    Live as well: every check in ``checks`` must also hold (both workers still running, the client
+    certificate not expired), so a pod whose workers died or whose certificate lapsed leaves the
+    rotation instead of staying "ready" (§13.1, §17.1).
+    """
 
     ready: bool = False
+    checks: list[Callable[[], bool]] = field(default_factory=list)
+
+    def ok(self) -> bool:
+        """Ready now: the flag and every live check."""
+        return self.ready and all(check() for check in self.checks)
 
 
 def build_ops_app(readiness: Readiness) -> FastAPI:
     """The ops app: fastapicommon's health router (one readiness check) and metrics router."""
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    app.include_router(create_health_router([lambda: readiness.ready]))
+    app.include_router(create_health_router([readiness.ok]))
     app.include_router(metrics_router)
     return app
 

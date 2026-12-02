@@ -11,7 +11,7 @@ Needs from other teams first (open items in `docs/worker-pool-questions-for-team
 | Item | Detail |
 |---|---|
 | Image | The tag CI pushed from `main` (`ghcr.io/bcbp-solutions-fzc-llc/llm-workers-generation:<tag>`). The tag is also the Worker Deployment build id |
-| Secret `llm-workers-secrets` (`secretName`) | Loaded as environment. `GENERATION_DATABASE_URL` and `CORPUS_DATABASE_URL` (the `rag_activity` login, through PgBouncer, `PG_BOUNCER_MODE=true`), and the engine's own settings it reads itself: `S3_*`, `VALKEY_URL`, `QDRANT_URL`, `GATEWAY_BASE_URL`, the **three IAM base URLs** (`iam-org-membership`, `iam-tender-acl`, `iam-user-profile`, namespace `iam`, port 8080; IA-3) and the Domain Profile Service's address. The exact names are in `llm-retrieval-generation`'s `.env-example` |
+| Secret `llm-workers-secrets` (`secretName`) | Loaded as environment. `GENERATION_DATABASE_URL` and `CORPUS_DATABASE_URL` (the `rag_activity` login, through PgBouncer, `PG_BOUNCER_MODE=true`), and the engine's own settings it reads itself (from engine 1.4.0 on the API's branch also `PRINCIPAL_HASH_SALT`: a secret that must equal the API pods' value, else old and new instruction-refinement rows stop sharing a cohort; empty keeps the unsalted hash): `S3_*`, `VALKEY_URL`, `QDRANT_URL`, `GATEWAY_BASE_URL`, the **three IAM base URLs** (`iam-org-membership`, `iam-tender-acl`, `iam-user-profile`, namespace `iam`, port 8080; IA-3) and the Domain Profile Service's address. The exact names are in `llm-retrieval-generation`'s `.env-example` |
 | Secret `llm-workers-temporal-tls` (`temporal.tlsSecretName`) | `tls.crt` and `tls.key`: the client certificate |
 | Secret `llm-workers-codec-key` (`codecKey.secretName`) | One entry named like the key id (for example `k1`): 32 raw bytes |
 | Values | `values-staging.yaml`, plus `--set image.tag=<tag> --set temporal.address=<host:port> --set codecKey.keyId=k1`, and `--set autoscaling.kedaTemporalScaler=<address>` if autoscaling stays on |
@@ -31,6 +31,8 @@ One real document through the API service (not the workers directly): approve th
 
 ## 3. Load run
 Use staging's Model Gateway or a stub with a known latency, a few tenants, and documents of 20 to 40 sections. Increase the number of documents at once in steps (5, 10, 25, 50) and record each step.
+**Before the first run:** the worker's `TEMPORAL_NAMESPACE` equals the API chart's value (FC-1); the corpus login can read `collections`, `index_generations` and `tender_departments`; the search attributes are registered (FC-2).
+
 **Measure:** the 95th percentile of a section (target 3 minutes, `llm_workers_section_duration_seconds`), the time a task waits (`temporal_activity_schedule_to_start_latency`; check its unit first), `llm_workers_slot_wait_seconds`, the global in-flight count against `FANOUT_MAX_GLOBAL`, pod CPU and memory against the requests.
 **Pass:** per-tenant concurrency never exceeds 10 and per-document never 5; no run is lost; backlog age stays under 5 minutes outside a quota event. **Then:** put the real numbers into the SLO table (LLD §15.5) and the calibration of the tuning constants (`tuning.py`); until then they are starting values.
 

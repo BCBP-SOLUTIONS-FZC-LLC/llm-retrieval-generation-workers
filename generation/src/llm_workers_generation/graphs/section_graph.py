@@ -19,10 +19,13 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import Any, Protocol, TypedDict
 
+from fastapicommon.telemetry import new_tracer
 from langgraph.graph import END, START, StateGraph
 from llm_models.workers import SectionOutcome
 
 from llm_workers_generation import tuning
+
+_tracer = new_tracer("llm_workers.section_graph")  # records nothing until tracing is installed
 
 Trace = list[tuple[str, int, int]]
 """``(node, milliseconds, count)`` per executed node. Names, timings and counts only."""
@@ -82,7 +85,10 @@ def build_section_graph(steps: SectionSteps, trace: Trace) -> Any:
     ) -> Callable[[GraphState], Awaitable[Any]]:
         async def run(state: GraphState) -> Any:
             started = time.perf_counter()
-            update = await fn(state)
+            # one span per node, under the activity's span (the SDK interceptor's): §15.2
+            attrs = {"llm.attempt": state["attempt"]}
+            with _tracer.start_as_current_span(f"section node {name}", attributes=attrs):
+                update = await fn(state)
             trace.append((name, int((time.perf_counter() - started) * 1000), state["attempt"]))
             return update
 

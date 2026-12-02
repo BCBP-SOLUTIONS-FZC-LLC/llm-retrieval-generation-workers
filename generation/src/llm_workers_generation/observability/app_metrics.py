@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import time
 import weakref
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -41,9 +42,19 @@ from fastapicommon.metrics import (
 
 from llm_workers_generation.observability.metrics import PREFIX, _attrs
 
+
 # Sections and slot waits last seconds to minutes: the registry's request-duration buckets end at
 # seconds, so these histograms carry their own.
-LONG_BUCKETS = (0.5, 1, 5, 15, 30, 60, 120, 300, 600, 1200, 1800)
+def certificate_seconds_left(path: str) -> float:
+    """Seconds until the certificate at ``path`` expires; an unreadable file reads as 0."""
+    try:
+        cert = x509.load_pem_x509_certificate(Path(path).read_bytes())
+        return max(cert.not_valid_after_utc.timestamp() - time.time(), 0.0)
+    except OSError, ValueError:
+        return 0.0
+
+
+LONG_BUCKETS = (0.5, 1, 5, 15, 30, 60, 120, 180, 300, 600, 1200, 1800)  # 180 s: the section SLO
 ACTIVITY_BUCKETS = (0.01, 0.05, 0.25, 1, 5, 15, 30, 60, 120, 300, 600)
 
 
@@ -53,6 +64,7 @@ class AppMetrics:
     def __init__(self) -> None:
         self.enabled = platform_metrics_enabled()
         self._cert_gauge: Any = None
+        self._shed_gauge: Any = None
         if not self.enabled:
             return
         self.activity_duration = new_histogram(
@@ -165,18 +177,25 @@ class AppMetrics:
         if not self.enabled or self._cert_gauge is not None:
             return
 
-        def left() -> float:
-            try:
-                cert = x509.load_pem_x509_certificate(Path(path).read_bytes())
-                return max(cert.not_valid_after_utc.timestamp() - time.time(), 0.0)
-            except OSError, ValueError:
-                return 0.0
-
         self._cert_gauge = new_gauge(
             PREFIX + "client_certificate_expiry_seconds",
             "Seconds until the Temporal client certificate expires",
         )
-        self._cert_gauge.set_function(left)
+        self._cert_gauge.set_function(lambda: certificate_seconds_left(path))
+
+    def watch_load_shed(self, steps: Callable[[], int], tier: str) -> None:
+        """Export how far a standard queue has slowed (``llm_workers_load_shed_steps``, §12.4).
+
+        A gauge read at each scrape, so it needs no event. Registered once, where a shedder runs.
+        """
+        if not self.enabled or self._shed_gauge is not None:
+            return
+        self._shed_gauge = new_gauge(
+            PREFIX + "load_shed_steps",
+            "Steps a queue has slowed because the Gateway keeps refusing (0 is full speed)",
+            ["tier"],
+        )
+        self._shed_gauge.labels(**_attrs(tier=tier)).set_function(lambda: float(steps()))
 
     def tokens(self, stage: str, tier: str, total: int, retried: int) -> None:
         """Tokens of one section; ``retried`` is the waste of WA-10."""

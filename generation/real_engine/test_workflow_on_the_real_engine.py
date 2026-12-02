@@ -21,15 +21,18 @@ import pytest_asyncio
 from conftest import Stack
 from llm_workers_generation.activities.build import build_activities
 from llm_workers_generation.activities.engine_api import RagEngineApi
+from llm_workers_generation.activities.generation import GenerationActivities
 from llm_workers_generation.queues import control_queue
+from llm_workers_generation.types import RunRequest
 from llm_workers_generation.versioning.deployment import deployment_config
 from llm_workers_generation.workflows import WORKFLOWS
 from temporalio.api.workflowservice.v1 import SetWorkerDeploymentCurrentVersionRequest
 from temporalio.client import Client
+from temporalio.exceptions import ApplicationError
 from temporalio.service import RPCError
-from temporalio.testing import WorkflowEnvironment
+from temporalio.testing import ActivityEnvironment, WorkflowEnvironment
 from temporalio.worker import Worker
-from test_adapter_on_the_real_engine import row, seed_run
+from test_adapter_on_the_real_engine import PRINCIPAL, row, seed_run
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio(loop_scope="module")]
 
@@ -188,3 +191,108 @@ async def test_w2_a_frozen_tenant_pauses_the_run_and_a_resume_continues_it(
     await handle.signal("resume")
     result = await asyncio.wait_for(handle.result(), 120)
     assert result["status"] == "failed" and result["failure_reason"] == "scope_revoked"
+
+
+# -- what IAM says, through the real engine, into the workers' error types (engine 1.3.x) ---------------
+async def _check_scope(api: RagEngineApi, winput: dict) -> object:  # type: ignore[type-arg]
+    return await ActivityEnvironment().run(
+        GenerationActivities(api).check_scope, RunRequest(winput)
+    )
+
+
+async def _expect(api: RagEngineApi, winput: dict, error: str) -> ApplicationError:  # type: ignore[type-arg]
+    with pytest.raises(ApplicationError) as info:
+        await _check_scope(api, winput)
+    assert info.value.type == error and info.value.__cause__ is None and not info.value.details
+    return info.value
+
+
+@pytest.fixture
+def member(iam: infra.IamStub):  # noqa: ANN201
+    """The run's principal is a member the test describes; IAM answers normally afterwards."""
+    iam.fail_with = None
+    yield lambda body: iam.members.__setitem__(str(PRINCIPAL), body)
+    iam.members.clear()
+    iam.fail_with = None
+
+
+async def test_w3_a_suspended_tenant_with_a_running_row_is_tenant_access_suspended(
+    stack: Stack, api: RagEngineApi, member
+) -> None:  # noqa: ANN001
+    """IAM's cache can say "suspended" before the API has paused the run: the row still says
+    ``generating``, so the activity raises (non-retryable here; the workflow waits it out)."""
+    member(infra.membership("suspended"))
+    winput, _, _ = await seed_run(stack, uuid4(), status="generating")
+    err = await _expect(api, winput, "TenantAccessSuspended")
+    assert err.non_retryable and err.message == "tenant access suspended"
+
+
+async def test_w4_a_suspended_tenant_with_a_paused_row_returns_the_pause(
+    stack: Stack, api: RagEngineApi, member
+) -> None:  # noqa: ANN001
+    """Once the API has committed ``suspended``/``tenant_suspended``, the same IAM answer is a pause."""
+    member(infra.membership("suspended"))
+    winput, run_id, _ = await seed_run(stack, uuid4(), status="generating")
+    conn = await stack.admin()
+    try:
+        await conn.execute(
+            "UPDATE generation_runs SET status = 'suspended'::run_status, "
+            "failure_reason = 'tenant_suspended'::run_failure_reason, suspended_at = now() "
+            "WHERE id = $1",
+            run_id,
+        )
+    finally:
+        await conn.close()
+    result = await _check_scope(api, winput)
+    assert getattr(result, "quota_suspended", False) is True
+
+
+@pytest.mark.parametrize(
+    ("status", "read_only", "error"),
+    [
+        ("trial_expired", False, "TenantInactive"),
+        ("offboarded", False, "TenantInactive"),
+        ("cancelled", True, "TenantReadOnly"),
+    ],
+)
+async def test_w5_an_inactive_or_read_only_tenant_is_terminal(
+    stack: Stack,
+    api: RagEngineApi,
+    member,
+    status: str,
+    read_only: bool,
+    error: str,  # noqa: ANN001
+) -> None:
+    member(infra.membership(status, read_only=read_only))
+    winput, _, _ = await seed_run(stack, uuid4(), status="generating")
+    err = await _expect(api, winput, error)
+    assert err.non_retryable
+
+
+async def test_w6_an_iam_outage_is_retryable_and_a_refusal_is_not(
+    stack: Stack,
+    iam: infra.IamStub,
+    api: RagEngineApi,
+    member,  # noqa: ANN001
+) -> None:
+    member(infra.membership())
+    iam.fail_with = 503
+    winput, _, _ = await seed_run(stack, uuid4(), status="generating")
+    outage = await _expect(api, winput, "IamUnavailable")
+    assert not outage.non_retryable  # never read as "not a member"
+    iam.fail_with = 403
+    winput, _, _ = await seed_run(stack, uuid4(), status="generating")
+    refused = await _expect(api, winput, "IamRefused")
+    assert refused.non_retryable
+
+
+async def test_w7_a_healthy_member_passes_the_scope_check_up_to_the_collections(
+    stack: Stack,
+    api: RagEngineApi,
+    member,  # noqa: ANN001
+) -> None:
+    """The control: an active member of an active tenant is not any of the errors above, so the
+    next failure is the scope's own (no collections are seeded here)."""
+    member(infra.membership("active"))
+    winput, _, _ = await seed_run(stack, uuid4(), status="generating")
+    await _expect(api, winput, "ScopeRevoked")

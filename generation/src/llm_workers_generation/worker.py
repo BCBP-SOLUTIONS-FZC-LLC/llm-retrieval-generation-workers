@@ -23,14 +23,15 @@ from fastapicommon.logging import get_logger
 from temporalio.client import Client
 from temporalio.converter import DataConverter
 from temporalio.service import TLSConfig
-from temporalio.worker import Worker
+from temporalio.worker import FixedSizeSlotSupplier, Worker, WorkerTuner
 
+from llm_workers_generation import shedding
 from llm_workers_generation.activities.build import build_activities
 from llm_workers_generation.activities.engine_api import build_rag_engine
 from llm_workers_generation.codec.failure import build_data_converter
 from llm_workers_generation.codec.payload_codec import StaticKeyProvider
 from llm_workers_generation.config import Settings
-from llm_workers_generation.observability.app_metrics import app_metrics
+from llm_workers_generation.observability.app_metrics import app_metrics, certificate_seconds_left
 from llm_workers_generation.observability.ops import Readiness, start_ops
 from llm_workers_generation.observability.setup import (
     build_interceptors,
@@ -38,6 +39,7 @@ from llm_workers_generation.observability.setup import (
     init_observability,
     shutdown_observability,
 )
+from llm_workers_generation.queues import Tier
 from llm_workers_generation.versioning.deployment import deployment_config
 from llm_workers_generation.workflows import WORKFLOWS
 
@@ -72,6 +74,38 @@ async def connect(settings: Settings) -> Client:
     )
 
 
+def _slots(settings: Settings) -> dict[str, Any]:
+    """The work worker's slot limits.
+
+    A standard queue sheds load (§12.4, LW-17): its activity slots are handed out by a supplier
+    whose limit drops while the Gateway keeps refusing across tenants. The other tiers keep fixed
+    limits, so they keep moving.
+    """
+    if settings.worker_tier is not Tier.STANDARD:
+        return {
+            "max_concurrent_activities": settings.max_concurrent_activities,
+            "max_concurrent_workflow_tasks": settings.max_concurrent_workflow_tasks,
+        }
+    shedder = shedding.LoadShedder(
+        base=settings.max_concurrent_activities,
+        threshold_percent=settings.gateway_shed_threshold_percent,
+        window_seconds=settings.gateway_shed_window_seconds,
+        min_tenants=settings.gateway_shed_min_tenants,
+        min_calls=settings.gateway_shed_min_calls,
+    )
+    shedding.install(shedder)
+    app_metrics().watch_load_shed(lambda: shedder.steps, Tier.STANDARD.value)
+    fixed = FixedSizeSlotSupplier
+    return {
+        "tuner": WorkerTuner.create_composite(
+            workflow_supplier=fixed(settings.max_concurrent_workflow_tasks),
+            activity_supplier=shedding.SheddingSlotSupplier(shedder),
+            local_activity_supplier=fixed(1),
+            nexus_supplier=fixed(1),
+        )
+    }
+
+
 async def run(
     settings: Settings, stop: asyncio.Event | None = None, client: Client | None = None
 ) -> None:
@@ -90,13 +124,13 @@ async def run(
         "graceful_shutdown_timeout": grace,
         "interceptors": build_interceptors(settings),
     }
+    slots = _slots(settings)
     work = Worker(
         task_queue=settings.work_queue,
         workflows=WORKFLOWS,
         activities=work_acts,
-        max_concurrent_activities=settings.max_concurrent_activities,
-        max_concurrent_workflow_tasks=settings.max_concurrent_workflow_tasks,
         deployment_config=deployment_config(settings.deployment_name, settings.build_id),
+        **slots,
         **common,
     )
     control = Worker(
@@ -113,6 +147,10 @@ async def run(
         for sig in (signal.SIGTERM, signal.SIGINT):
             loop.add_signal_handler(sig, stop.set)
     readiness = Readiness()
+    readiness.checks.append(lambda: work.is_running and control.is_running)
+    if settings.temporal_tls_cert_path:
+        cert = settings.temporal_tls_cert_path
+        readiness.checks.append(lambda: certificate_seconds_left(cert) > 0)
     # one task in this loop; /ready is 503 until both workers poll
     ops = await start_ops(readiness, settings.health_port)
     try:

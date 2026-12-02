@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Generation and extraction workers: Temporal workflows, activities and the LangGraph section graph"
 requires-python = ">=3.15"
 dependencies = [
-    # the engine (rag.engine 1.1.0) and the plain types (llm_models.workers) ship in one wheel (H-6)
+    # the engine (rag.engine 1.3.2) and the plain types (llm_models.workers) ship in one wheel (H-6)
     "retrieval-generation",
     # logs and traces go through it (WD-5); same range as the engine's own pin
     "platform-fastapicommon>=0.6.0,<0.7",
@@ -25,10 +25,10 @@ dependencies = [
 ]
 
 [tool.uv.sources]
-# H-8: by git tag. engine-v1.1.0 is an annotated tag (tag object 047d834) that peels to b6b92e6,
+# H-8: by git tag. engine-v1.3.2 is an annotated tag (tag object 8e547f7) that peels to 7d72479,
 # the squash merge on the engine's main. Never pin 3b93dac: it is the branch commit the squash merge
 # orphans. The scheduled engine-bump PR (LLD §4.6) keeps the tag current.
-retrieval-generation = { git = "ssh://git@github.com/BCBP-SOLUTIONS-FZC-LLC/llm-retrieval-generation.git", tag = "engine-v1.1.0" }
+retrieval-generation = { git = "ssh://git@github.com/BCBP-SOLUTIONS-FZC-LLC/llm-retrieval-generation.git", tag = "engine-v1.3.2" }
 
 [dependency-groups]
 dev = [

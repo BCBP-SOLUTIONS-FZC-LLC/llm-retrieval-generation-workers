@@ -1,6 +1,6 @@
 # A lost workflow (the run's row says running, no workflow exists)
 
-**What you see.** A run is `generating`, `suspended` or `awaiting_outline_approval`, but Temporal has no open workflow for it (terminated, expired, or a start that never happened). **Nothing restarts it automatically**: the zombie sweep is not built (owed, and a decision is pending on the API side), so an operator restarts it by hand.
+**What you see.** A run is `generating`, `suspended` or `awaiting_outline_approval`, but Temporal has no open workflow for it (terminated, expired, or a start that never happened). **Nothing restarts it automatically**: the API's `zombie-runs` sweep (hourly, rev 2.165) only **alerts** on a `suspended` or `awaiting_outline_approval` run whose workflow is not running, and its TL declined an automatic restart (ASYNC-8). An operator restarts it by hand with W-8.
 
 **Check and do.**
 1. Find the workflow: the id is the artefact id. `temporal workflow describe -w <id>` in the right namespace.

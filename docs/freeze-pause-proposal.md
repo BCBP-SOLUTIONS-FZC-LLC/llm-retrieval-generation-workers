@@ -1,6 +1,6 @@
 # Proposal: pausing a run when its tenant is frozen (the row and signal contract)
 
-**Status (30 November 2026):** a proposal from `llm-workers`; **the API side answered all five questions (below) and accepted it with one change: only `generating` runs are paused.** **The workers' half is built and tested on a branch (see "Built on the workers' side"); the API's consumer is not built.** It answers "I need the row and signal contract agreed with you before I build it" (WOQ-18, decided H-4: a freeze pauses long runs until reactivation, like a quota suspension).
+**Status (30 November 2026):** a proposal from `llm-workers`; **the API side answered all five questions (below) and accepted it with one change: only `generating` runs are paused.** **Both halves are built: the workers' (merged, PR #2) and the API's (its PR #26, `ee759e0`); the queue `membership-rag-q` does not exist yet (infrastructure).** It answers "I need the row and signal contract agreed with you before I build it" (WOQ-18, decided H-4: a freeze pauses long runs until reactivation, like a quota suspension).
 **Today:** a freeze makes the tenant's collections unretrievable, so a run's next re-resolution is empty and the run ends `scope_revoked`. The reason `tenant_suspended` and the column `suspended_at` already exist (migration 0006).
 
 ## What the workers already do that this reuses
@@ -19,7 +19,7 @@ A run whose row says `suspended` already waits in one loop (`_wait_suspended`): 
    b. No new signal. A signal is a hint and the row is the truth: sections re-resolve per section and every phase reads the row, so the workflow learns at the next boundary. Sections already past their re-resolution finish; no new section starts.
    c. The 30-day limit stays, counted from the row's `suspended_at`. When it runs out the run fails with the row's reason, `tenant_suspended` (built: `_common._wait_suspended` fails with `tenant_suspended` when the row says so, else `quota_exhausted`).
 
-**3. Reactivation, API side:** re-resolve the principal's scope (as the quota-restored consumer does), set the row back to `generating` with `failure_reason` cleared and `suspended_at` null, **then** raise `resume`. A lost `resume` is recovered by the hourly row read (the metric `llm_workers_reconcile_recovered_total` rises and a ticket alert names it).
+**3. Reactivation, API side (as built, their rev 2.160):** collections first, **no IAM read**, then set the row back to `generating` with `failure_reason` cleared and `suspended_at` null, **then** raise `resume`. A lost `resume` is recovered by the hourly row read (the metric `llm_workers_reconcile_recovered_total` rises and a ticket alert names it).
 
 ## Alternative: add a `suspend` signal
 The API would raise `suspend` after the commit and the workflow would stop starting sections at once instead of at the next boundary. It adds a signal name (names are fixed forever, WV-1) and a handler for a gain of at most one section's duration. Not recommended unless the pause must be immediate.
@@ -50,9 +50,9 @@ A small change in the re-resolution activity and its error mapping (2a), the fai
 
 **`TenantAccessSuspended` is not a freeze signal.** The engine can raise it while the row still says `generating` (I-8 is cached up to 300 s), so the workers never pause on the error: the row is the only pause state and only the API's consumer writes it.
 
-**Built on the workers' side (30 November, a branch, not merged):** the re-resolution activities read the row (`_guard._paused_for_freeze`; `check_scope`, the section activity, `capture_facts`, `coherence_pass`), `suspend_for_quota` keeps a freeze reason, the 30-day end fails with the row's reason; tests `test_tenant_freeze.py` and `test_pause_guard.py`. **Not built:** the API's consumer step that suspends the rows.
+**Built on the workers' side (merged, PR #2):** the re-resolution activities read the row (`_guard._paused_for_freeze`; `check_scope`, the section activity, `capture_facts`, `coherence_pass`), `suspend_for_quota` keeps a freeze reason, the 30-day end fails with the row's reason; tests `test_tenant_freeze.py` and `test_pause_guard.py`. The API's consumer step that suspends the rows is also built (its PR #26, `ee759e0`); only the queue `membership-rag-q` is missing.
 
 ## Review notes (2026-11-30, security review of the workers' half)
-* `outline` is not pausable by design: a run in `outline_building` is never moved to `suspended`, so it ends `scope_revoked` (answer 5). Extraction does not pause either.
+* `outline` is not pausable by design: a run in `outline_building` is never moved to `suspended`, so it ends `scope_revoked` (answer 5). **Correction (1 December):** extraction runs pause too: the API's freeze selects every `generating` run with a workflow id, extraction included, and `run_extraction` is `pausable` (test: `test_an_extraction_run_paused_for_a_freeze_waits_and_resumes`).
 * The engine's `run_scope` binds the tenant and reads nothing, so the second scope in `_paused_for_freeze` cannot itself raise `ScopeRevoked`.
 * A resume clears `failure_reason` in the engine (`Run.resume`), so a stale `tenant_suspended` cannot misread a later quota suspension.

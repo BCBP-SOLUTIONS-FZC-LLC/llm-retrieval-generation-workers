@@ -22,6 +22,8 @@ def test_namespace_required_outside_local() -> None:
         make(app_env="production")
     make(
         app_env="production",
+        temporal_tls_cert_path="/c",
+        temporal_tls_key_path="/t",
         temporal_namespace="llm-generation-prod",
         payload_codec_key_id="k",
         payload_codec_key_path="/keys/k",
@@ -36,6 +38,13 @@ def test_tls_files_come_in_pairs() -> None:
 def test_codec_key_required_outside_local() -> None:
     with pytest.raises(ValidationError):
         make(app_env="staging", temporal_namespace="x")
+
+
+def test_tls_is_required_outside_local() -> None:
+    ok = {"temporal_namespace": "x", "payload_codec_key_id": "k", "payload_codec_key_path": "/k"}
+    with pytest.raises(ValidationError):
+        make(app_env="prod", **ok)
+    assert make(app_env="prod", temporal_tls_cert_path="/c", temporal_tls_key_path="/t", **ok)
 
 
 def test_fleet_cap() -> None:

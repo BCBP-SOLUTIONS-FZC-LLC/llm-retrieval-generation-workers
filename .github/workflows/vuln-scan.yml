@@ -24,7 +24,7 @@ jobs:
         # clone); nothing is written to disk and later steps (tests, which run this branch's code) do not get the token
         run: |
           git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
-          git config --global credential.helper "!f() { echo username=x-access-token; echo password=\${GO_PRIVATE_TOKEN}; }; f"
+          git config --global credential.https://github.com.helper "!f() { echo username=x-access-token; echo password=\${GO_PRIVATE_TOKEN}; }; f"
 
       - name: Set up uv
         uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2

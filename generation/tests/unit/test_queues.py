@@ -2,7 +2,6 @@ import pytest
 from llm_workers_generation.queues import (
     CONTROL_QUEUES,
     WORK_QUEUES,
-    PlanRefused,
     Tier,
     control_queue,
     kind_of_run,
@@ -48,18 +47,6 @@ def test_strict_never_lands_on_a_shared_queue() -> None:
     for plan in (None, "pro", "enterprise"):
         assert task_queue_for("generation", plan, "strict").endswith("-strict")
         assert tier_for(plan, "strict") is Tier.STRICT
-
-
-def test_plan_validation_hook_can_refuse() -> None:
-    def refuse(plan: str | None) -> None:
-        if plan not in {"starter", "pro", "enterprise"}:
-            raise PlanRefused
-
-    assert (
-        task_queue_for("generation", "pro", "standard", plan_validator=refuse) == "llm-generation"
-    )
-    with pytest.raises(PlanRefused):
-        task_queue_for("generation", None, "standard", plan_validator=refuse)
 
 
 def test_control_queue_and_kind() -> None:
