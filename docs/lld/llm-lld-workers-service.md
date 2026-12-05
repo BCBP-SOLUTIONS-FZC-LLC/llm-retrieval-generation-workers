@@ -337,7 +337,7 @@ Every function takes a `RunContext` (the run input and the engine's services) an
 | `record_checkpoint(ctx, section_id, activity_run_id, nodes)` | Writes `graph_checkpoints` from node names, timings and counts only. No text (G-12, `GC-1`) | checkpoint rows | yes |
 | `mint_document_version(ctx)` | Materialises the document version and roll-up over the exact set of section versions. A section that ended without a version counts as `INSUFFICIENT` and the completeness is `partial` (D-9, H-5 decided: as built). Raises `NothingToMint` where no section has a version | version | yes |
 | `run_extraction(ctx)` | The whole extraction: search, extract, validate, verify, save, complete, the code R-4 runs. Returns `ExtractionResult` | version, run | yes |
-| `suspend_for_quota(ctx)` | `generating` to `suspended` with `quota_exhausted`, `suspended_at` stamped, `GenerationProgressed` with `reason`. Returns `False` where the run is terminal or no longer `generating` | run | yes |
+| `suspend_for_quota(ctx)` | `generating` to `suspended` with `quota_exhausted`, `suspended_at` stamped, `GenerationProgressed` with `reason`, and `GenerationSuspended` (engine 1.6.0 line, API LLD rev 2.186). Returns `False` where the run is terminal or no longer `generating` | run | yes |
 | `complete_run(ctx, minted)` | `generating` to `complete`, sets the artefact's current version, publishes `GenerationCompleted` with `sections_failed` and `sections_gap`. Takes the `MintedVersion` that `mint_document_version` returned | run, artefact | yes |
 | `fail_run(ctx, reason, stage=)` | `failed` with the reason and `failed_at_stage`, publishes `GenerationFailed` and an audit entry, once. Guarded on the run's status inside the transaction (G-13) | run, artefact | yes |
 | `translate(exc)` | Maps a domain or Gateway error to one of the engine's typed errors (§4.4) | none | yes |
@@ -773,7 +773,7 @@ Run-state activities run on the **control queue** and the others on the work que
 | `capture_facts` | run input, foundation section ids | Reads the foundation sections' text in memory, asks the model for the value of each pack fact key (`call_model`, schema-checked), writes `document_facts` with `record_facts` (`WP-16`) | count of keys |
 | `coherence_pass` | run input | Compares the fact keys across sections' text, writes the verdict with `record_coherence`, surfaces a second conflict on a key and does not retry it, flags affected sections | `CoherenceResult` |
 | `mint_document_version` | run input | Materialises the document version and its roll-up over the exact section-version set | `MintedVersion` |
-| `suspend_for_quota` | run input | `suspended`, `quota_exhausted`, `suspended_at`, progress event with `reason` | bool |
+| `suspend_for_quota` | run input | `suspended`, `quota_exhausted`, `suspended_at`, progress event with `reason`, `GenerationSuspended` | bool |
 | `complete_run` | run input, minted version | `complete`, `GenerationCompleted` with the failed and gap counts (and `ArtefactRegenerated` already published by the mint) | bool |
 | `fail_run` | run input, reason, stage | `failed` with the reason, `GenerationFailed` | bool |
 | `run_extraction` | run input | The whole extraction through `run_extraction` | `ExtractionResult` |
@@ -992,12 +992,13 @@ A 30-day run should not die on a temporary freeze, which is why the reason exist
 
 ## 11. Events
 
-The Worker Pool publishes eight event types, all in the `llm.generation.events` family, through the outbox, **in the transaction of the state change** (`EVT-*`, sibling LLD §12.3). Payload shapes are the sibling LLD's and are not copied.
+The Worker Pool publishes nine event types, all in the `llm.generation.events` family, through the outbox, **in the transaction of the state change** (`EVT-*`, sibling LLD §12.3). Payload shapes are the sibling LLD's and are not copied.
 
 | Event | Published when | By |
 |---|---|---|
 | `OutlineReady` | The outline awaits review | `save_outline` |
 | `GenerationProgressed` | Every stage transition, and a suspension (with `reason`) | `begin_stage`, `suspend_for_quota` |
+| `GenerationSuspended` | A run suspends on quota (Notification's C-LLM-2; identifiers and `reason` only; none on resumption) | `suspend_for_quota` |
 | `SectionCompleted` | A section version is written | `save_section` |
 | `GenerationGapReported` | A section ends as a gap | `save_section_gap` |
 | `GenerationCompleted` | The run completes, with `sections_failed` and `sections_gap` | `complete_run` |

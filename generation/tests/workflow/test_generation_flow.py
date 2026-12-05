@@ -164,6 +164,7 @@ async def test_quota_suspends_in_section_phase_and_resume_signal_continues() -> 
         await s.resume(handle)
         assert (await handle.result())["status"] == "complete"
         assert s.db.count("suspend_for_quota") == 1
+        assert s.db.events.count("GenerationSuspended") == 1  # once per suspension, not on resume
         assert s.db.count("save_section") == 3  # finished sections were not written twice
 
 
