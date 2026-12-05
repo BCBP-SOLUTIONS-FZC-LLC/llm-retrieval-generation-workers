@@ -1,4 +1,4 @@
-> Mirror of the sibling's `docs/worker-pool-contract.md` at its `main` (after PR #29, engine 1.5.0), with one local clause kept if the sibling's copy lacks it (restricted-Tender recipients).
+> Mirror of the sibling's `docs/worker-pool-contract.md` at its `main` (after PR #36, API LLD rev 2.186; engine API 1.6.0 on `main`, the Worker Pool pins 1.5.0), with one local clause kept if the sibling's copy lacks it (restricted-Tender recipients).
 
 # Worker Pool contract (what retrieval-generation sends and relies on)
 
@@ -114,7 +114,7 @@ run's first stage begins, so the orphan sweep, which selects `pending` artefacts
 | WP-16 | Stage 1 populates `document_facts`; the coherence pass writes `generation_runs.coherence` and surfaces (never retries) a second conflict on a key |
 
 Events the Worker Pool publishes (via the outbox, in the transaction of the state change): `OutlineReady`,
-`GenerationProgressed` (every stage transition), `GenerationSuspended` (`suspend_for_quota`, once per quota suspension; none on resumption), `SectionCompleted`, `GenerationGapReported`, `GenerationCompleted`
+`GenerationProgressed` (every stage transition), `GenerationSuspended` (`suspend_for_quota`, once per quota suspension; none on resumption; on engine `main` only, not in the pinned `engine-v1.5.0`), `SectionCompleted`, `GenerationGapReported`, `GenerationCompleted`
 (and `ArtefactRegenerated` where an A-5 run mints a document version, `minted_reason` per §4.3.2; `GenerationCompleted` carries
 `sections_failed` and `sections_gap`), `GenerationFailed`, `ExtractionCompleted`. Events published by **this** service for these flows: `GenerationStarted` (every admission),
 `GenerationProgressed` (W-3, W-4, W-7), `GenerationCancelled` (W-5), `GenerationFailed` (`scope_revoked` on a signal route),

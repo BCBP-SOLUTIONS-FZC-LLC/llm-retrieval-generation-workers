@@ -46,7 +46,7 @@ A small change in the re-resolution activity and its error mapping (2a), the fai
 
 **So step 1a of the proposal changes:** move only the tenant's `generating` runs to `suspended`; do not touch `outline_building` or `awaiting_outline_approval` (they end `scope_revoked` on their next re-resolution, or `gate_expired`).
 
-**Also checked by the API side (30 November):** the database does not guard run transitions (the state machine is code only). A pause emits `GenerationProgressed` with `reason` = the row's `failure_reason`, so a freeze pause carries `tenant_suspended` (today the event knows `quota_exhausted` only). Whether the Stream Gateway's browser message knows `tenant_suspended` is not checked.
+**Also checked by the API side (30 November):** the database does not guard run transitions (the state machine is code only). A pause emits `GenerationProgressed` with `reason` = the row's `failure_reason`, so a freeze pause carries `tenant_suspended` (today the event knows `quota_exhausted` only). Whether the Stream Gateway's browser message knows `tenant_suspended` is not checked. Since API LLD rev 2.186 a quota suspension also publishes `GenerationSuspended`; a freeze pause publishes none (`test_a_tenant_freeze_pause_is_not_a_quota_suspension_and_publishes_none`).
 
 **`TenantAccessSuspended` is not a freeze signal.** The engine can raise it while the row still says `generating` (I-8 is cached up to 300 s), so the workers never pause on the error: the row is the only pause state and only the API's consumer writes it.
 

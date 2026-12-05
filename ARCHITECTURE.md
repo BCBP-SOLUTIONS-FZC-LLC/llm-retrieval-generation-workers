@@ -158,6 +158,7 @@ Workflow code never reads the clock, randomness, threads or environment, and iss
 
 ## Quota, scope and failure
 
+- **A quota suspension publishes `GenerationSuspended` once** (from the engine build that carries it; none on resume, and none for a freeze pause). On gate expiry `fail_run(gate_expired)` publishes `GenerationFailed`.
 - **Quota** is a result, not a failure: a refused model-calling step returns `quota_suspended`, the run suspends at that phase after in-flight work finishes, and the same phase repeats on resume. The suspension's clock is `suspended_at` on the row.
 - **Scope** is re-resolved before any corpus read (per section, and in the outline, facts and coherence activities). An empty scope ends the run `scope_revoked`; completed sections stay durable.
 - **A section failure**: stage 1 fails the run with the sections' own reason; stage 2 leaves the section `failed` and the run `complete`. A run deadline and a poison-section breaker stop a run that cannot finish.
