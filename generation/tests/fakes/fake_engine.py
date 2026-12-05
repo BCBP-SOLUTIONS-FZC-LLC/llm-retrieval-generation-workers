@@ -642,6 +642,7 @@ class FakeEngineApi:
         d.status, d.failure_reason = "suspended", "quota_exhausted"
         d.suspended_at = datetime.now(UTC).isoformat()
         d.events.append("suspended")
+        d.events.append("GenerationSuspended")  # the real engine publishes it in this transaction
         return True
 
     async def complete_run(self, ctx: Any, minted: Any) -> bool:
