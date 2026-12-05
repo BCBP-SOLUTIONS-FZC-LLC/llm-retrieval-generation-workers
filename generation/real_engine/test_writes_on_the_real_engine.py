@@ -197,6 +197,42 @@ async def test_w_suspending_for_quota_twice_writes_one_suspension(stack: Stack) 
     assert stored is not None and (stored["s"], stored["r"]) == ("suspended", "quota_exhausted")
 
 
+def _engine_publishes_generation_suspended() -> bool:
+    """The pin is `engine-v1.5.0`, which predates the event (API LLD rev 2.186); skip until re-pinned."""
+    try:
+        from rag.application.events import contracts
+    except ImportError:  # no engine wheel at all
+        return False
+    return hasattr(contracts, "GENERATION_SUSPENDED")
+
+
+@pytest.mark.skipif(
+    not _engine_publishes_generation_suspended(),
+    reason="the pinned engine predates GenerationSuspended; re-pin to a tag that carries it",
+)
+async def test_w_suspending_for_quota_publishes_one_generation_suspended_with_recipients(
+    stack: Stack,
+) -> None:
+    winput, run_id, art = await seed_run(stack, uuid4(), status="generating")
+    async with stack.api.scope(winput) as ctx:
+        assert await stack.api.suspend_for_quota(ctx) is True
+        assert await stack.api.suspend_for_quota(ctx) is False  # a repeat publishes nothing
+    seen = await events(stack, art)
+    assert seen.count("GenerationSuspended") == 1
+    assert seen.count("GenerationProgressed") >= 1  # the progress frame still goes out
+    conn = await stack.admin()
+    try:
+        payload = await conn.fetchval(
+            "SELECT payload::text FROM outbox_events WHERE event_type = 'GenerationSuspended' "
+            "AND payload::text LIKE $1",
+            f"%{art}%",
+        )
+    finally:
+        await conn.close()
+    assert '"reason": "quota_exhausted"' in payload or '"reason":"quota_exhausted"' in payload
+    assert str(run_id) in payload  # identifiers only: the generation id, no content
+
+
 async def test_w_a_terminal_run_takes_no_further_write(stack: Stack) -> None:
     """WB-6: after the run has ended (the API's cancel, a purge, our own failure) a later write raises
     ``RunTerminal`` or reports nothing written; no row changes and no second event is published."""
