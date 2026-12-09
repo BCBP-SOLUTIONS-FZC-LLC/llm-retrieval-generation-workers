@@ -38,7 +38,7 @@ default and every run ends "outline missing". The engine side rewrites its codec
 test's Tender stand-in was built to the engine's own shape, so it could not have caught this, and changes when the engine side
 sends the exact flat shape.
 
-**Gap 7 (closed 2 December 2026 by engine 1.5.0, found in the full check of 1 December): the engine had no read of a run's facts.** `load_facts(ctx) -> Sequence[FactView]` now returns the current facts (superseded excluded, read-only, no lock; `RunGone`, `RunTerminal`). Stage 2 receives them in its prompt context (WOQ-23, closed). **Residual (FC-18):** `refine_instruction` takes `DocumentFact` objects (`superseded_at`, and `established_by_section_id` for a conflict) that `FactView` does not carry, so the refiner is still given none; the ask is for the engine to accept `FactView` or return the richer type.
+**Gap 7 (closed 2 December 2026 by engine 1.5.0, found in the full check of 1 December): the engine had no read of a run's facts.** `load_facts(ctx) -> Sequence[FactView]` now returns the current facts (superseded excluded, read-only, no lock; `RunGone`, `RunTerminal`). Stage 2 receives them in its prompt context (WOQ-23, closed). **Residual FC-18, closed by engine 1.6.0:** `refine_instruction` took `DocumentFact` objects that `FactView` did not carry; `FactView` now carries `established_by_section_id` and `superseded_at`, `refine_instruction` accepts it, and the workers pass the facts to the refiner on a regeneration.
 
 ## What was removed in the adoption
 

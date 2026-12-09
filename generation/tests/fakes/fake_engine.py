@@ -30,7 +30,7 @@ from rag.domain.generation.run import RUN_TRANSITIONS  # the real engine's run s
 from rag.domain.shared.enums import RunStatus
 
 CANARY = "CANARY-7f3a9c-DO-NOT-LEAK"
-ENGINE_API_VERSION = "1.5.0"
+ENGINE_API_VERSION = "1.6.0"
 
 
 # -- the engine's typed errors (rag/engine/errors.py) ----------------------------------------------
@@ -259,6 +259,7 @@ class FakeDb:
     calls: dict[str, int] = field(default_factory=dict)
     events: list[str] = field(default_factory=list)
     facts: list[tuple[str, str]] = field(default_factory=list)
+    refined_with: list[list[Any]] = field(default_factory=list)  # the facts each refine call got
     coherence: str | None = None
     conflicts: int = 0
     minted: bool = False
@@ -539,6 +540,7 @@ class FakeEngineApi:
         return type("V", (), {"disposition": "retry" if weak else "surface", "markers": ()})()
 
     async def refine_instruction(self, ctx: Any, **kwargs: Any) -> Any:
+        self._row().refined_with.append(list(kwargs.get("facts", ())))
         return None
 
     async def save_section(self, ctx: Any, section_id: UUID, draft: Any) -> SectionOutcome:
@@ -615,7 +617,7 @@ class FakeEngineApi:
         if d.terminal:
             raise RunTerminal
         d.calls["load_facts"] = d.calls.get("load_facts", 0) + 1
-        return [FactView(k, v) for k, v in d.facts]
+        return [FactView(k, v, UUID(int=0)) for k, v in d.facts]
 
     async def record_coherence(self, ctx: Any, verdict: str, conflicts: list[Any]) -> Any:
         d = self._row()

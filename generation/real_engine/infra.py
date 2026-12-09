@@ -1,9 +1,9 @@
-"""Throwaway infrastructure for the real-engine test: Postgres 18, an S3 emulator and a Tender stub.
+"""Throwaway infrastructure for the real-engine test: Postgres 19 (the floor is 18), an S3 emulator and a Tender stub.
 
 Isolated per run: each container is started here with a random host port and removed afterwards, so
 no shared or developer server is ever touched. ``docker`` is the only requirement (no extra library).
-Postgres 18 is needed for ``uuidv7()``; floci is the S3-compatible emulator the engine's own dev stack
-uses; Valkey is the pack cache the engine's container wires; Qdrant (cluster mode, which the engine's
+Postgres 18 or later is needed for ``uuidv7()``; the fixture runs 19, as the API service does. floci is the
+S3-compatible emulator the engine's own dev stack uses; Valkey is the pack cache the engine's container wires; Qdrant (cluster mode, which the engine's
 custom-sharded reader needs) holds the vectors; the Gateway is a stub on its HTTP interface.
 """
 

@@ -183,7 +183,7 @@ Their commit is local; the file is read, not yet pushed. Verified: the tag `engi
 | FC-7 tag | **Pushed:** `engine-v1.3.2` on `7d72479` (carries 1.3.1 and 1.3.2: `domain`, `dedicated_queue`, `x-payer`). Next tag is 1.5.0, after their PR #28 and a second branch | Re-pin to `engine-v1.3.2` (the staged change is re-run on the tag first) |
 | FC-16 order | (1) this tag, (2) the workers re-pin, (3) only then the usage feed. The feed's AWS topic and queue are not provisioned, so nothing is dropped now | The re-pin precedes the feed |
 | FC-12 | Cause confirmed. They **removed the lock** instead of widening the grant (LD-120, not signed off by their TL). Local, **not in any tag**; `engine-v1.3.2` still has the bug | Keep the harness grant until the tag that carries the fix |
-| FC-4 / WOQ-23 | `load_facts(ctx) -> Sequence[FactView]` built, local, **engine 1.5.0**. Current facts only, read-only, no lock; `RunGone` for a missing or another tenant's run; `RunTerminal` for a terminal run | Workers read facts only inside a live run, so refusing a terminal read is fine. Build the stage-2 use when 1.5.0 is tagged |
+| FC-4 / WOQ-23 | Engine team | **Closed** (`load_facts` for stage 2; the refiner via 1.6.0) | |
 | FC-1 namespace | Their LLD says `llm-generation`; names are Platform's (PL-9). They did not copy our `llm-generation-<env>` | Open with Platform |
 | FC-2 | Agreed: set at start once registered (PL-8). Not built | Open with Platform |
 | FC-3 | Agreed in principle; waits on the Gateway field name and an engine tag | Open |
@@ -207,9 +207,9 @@ Our answers to their three questions: a read of a terminal run in `load_facts` m
 
 | # | To | Finding | Ask |
 |---|---|---|---|
-| FC-18 | Engine team | `refine_instruction(..., facts: Sequence[DocumentFact])` reads `f.superseded_at` (`refiner.py:90`) and, when an instruction contradicts a fact, `fact.established_by_section_id` (`domain/generation/instruction.py:123`). `load_facts` returns `FactView(fact_key, value)`, which has neither, so the workers cannot pass the facts to the refiner (an `AttributeError`, or a conflict record with no section). Stage 2's prompt does get them (`compose_prompt`'s `user_context`) | Make `refine_instruction` accept `FactView`, or make `load_facts` return the richer type (with `established_by_section_id`). The workers then pass them |
+| FC-18 | Engine team | **Closed 2 December 2026 by engine 1.6.0** (their PR #31, tag `engine-v1.6.0`): `FactView` now carries `established_by_section_id` and `superseded_at` (always `None`), and `refine_instruction` accepts it through a structural `FactLike`. History: `refine_instruction` took `DocumentFact` objects that the earlier `FactView` did not carry | The workers pass the facts to the refiner on a regeneration (`test_a_regeneration_gives_the_refiner_the_established_facts`) |
 | FC-12 | Engine team | **Closed in 1.5.0** (the tender gate takes no row lock) | The workers dropped the harness grant; the extraction test stays and passes |
-| FC-4 / WOQ-23 | Engine team | **Closed** for stage 2 (`load_facts`); the refiner is FC-18 | |
+| FC-4 / WOQ-23 | Engine team | **Closed** (`load_facts` for stage 2; the refiner via 1.6.0) | |
 | WA-13 | Engine team | Engine 1.5.0 deletes a section's checkpoint rows in `save_section`. The workers' checkpoint is written after the section is saved, so it would stay: **the workers now write one only for a section that does not complete** | Confirm that a completed section needs no inspection row |
 | `PRINCIPAL_HASH_SALT` | Engine team | A `SecretStr` now, no API change | Provision it in `llm-workers-secrets`, equal to the API pods' value |
 

@@ -42,6 +42,7 @@ class EngineSectionSteps:
     ) -> None:
         self._api, self._ctx, self._ref, self._regen = api, ctx, ref, regeneration
         self._with_facts = with_facts  # stage 2 gets stage 1's facts (LLD §6.1, WP-16)
+        self._facts: list[Any] | None = None
         self._bundle: Any = None
         self._profile: Any = None
         self._narrowed = False
@@ -97,7 +98,7 @@ class EngineSectionSteps:
             section_text=text,
             section_type=self._ref.section_type,
             mandatory_clauses=sorted(self._profile.mandatory_clauses),
-            facts=(),
+            facts=await self._load_facts(),  # the refiner checks the instruction against them
             bundle=bundle,
         )
         self._refined = "" if run is None else str(run.result.refined_instruction)
@@ -115,15 +116,17 @@ class EngineSectionSteps:
             user_prompt=(task + " " + self._refined).strip(),
         )
 
-    async def _facts_context(self) -> str:
-        """The document-wide facts as prompt context, in memory only (never history or a log).
+    async def _load_facts(self) -> list[Any]:
+        """The artefact's current facts (engine 1.6.0 ``FactView``), read once, in memory only."""
+        if self._facts is None:
+            self._facts = list(await self._api.load_facts(self._ctx))
+        return self._facts
 
-        ``refine_instruction`` is still given none: it takes ``DocumentFact`` objects the engine's
-        ``load_facts`` does not return (FC-18).
-        """
+    async def _facts_context(self) -> str:
+        """The document-wide facts as prompt context, in memory only (never history or a log)."""
         if not self._with_facts:
             return ""
-        facts = list(await self._api.load_facts(self._ctx))[:MAX_FACTS]
+        facts = (await self._load_facts())[:MAX_FACTS]
         if not facts:
             return ""
         lines = (f"- {f.fact_key}: {str(f.value)[:MAX_FACT_CHARS]}" for f in facts)

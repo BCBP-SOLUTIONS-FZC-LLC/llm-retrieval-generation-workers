@@ -1,6 +1,6 @@
 """Error translation (LLD §4.4, WS-11) and the activities against the fake engine (§7)."""
 
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import fake_engine as fe
 import pytest
@@ -281,3 +281,22 @@ async def test_a_content_integrity_failure_is_not_retried() -> None:
     api = fe.FakeEngineApi(FakeDb())
     assert code_for(api, fe.ContentIntegrityFailure()) == (errors.ERR_INTERNAL, True)
     assert code_for(api, fe.ContentUnavailable()) == (errors.ERR_INTERNAL, False)
+
+
+async def test_a_regeneration_gives_the_refiner_the_established_facts() -> None:
+    """Engine 1.6.0: ``refine_instruction`` takes the ``FactView`` ``load_facts`` returns (FC-18)."""
+    db, raw = await prepared()
+    db.facts = [("contract_value", "100")]
+    raw = {**raw, "origin": "regeneration", "base_version_id": str(uuid4())}
+    db.sections[0].update(state="complete", version=True)
+    await run(acts(db).write_section, section_job(db, "1", raw))
+    assert db.refined_with and [(f.fact_key, f.value) for f in db.refined_with[0]] == [
+        ("contract_value", "100")
+    ]
+    assert db.count("load_facts") == 1  # one read serves the refiner and the prompt
+
+
+async def test_an_original_run_does_not_call_the_refiner() -> None:
+    db, raw = await prepared()
+    await run(acts(db).write_section, section_job(db, "2", raw))
+    assert db.refined_with == []
