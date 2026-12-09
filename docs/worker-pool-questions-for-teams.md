@@ -79,7 +79,7 @@ One new open row (30 November 2026):
 | # | Question | Why we ask | Our default | Blocks | Status |
 |---|---|---|---|---|---|
 | I-2 | **Browser events (from LLM-6).** Does Ingestion publish events for a browser? If so: its event `source`, its types, and whether they carry `recipients` | The Workflow Stream Gateway routes no Ingestion events until you say | None | Not blocking | waiting |
-| I-1 | **WOQ-12 / D-4:** will the Ingestion workers live in the same repository (`llm-workers`) as a second workspace member? | The HLD puts both in one repository as separate deployments | Workspace layout; specify only generation | Not blocking | waiting |
+| I-1 | **WOQ-12 / D-4:** will the Ingestion workers live in the same repository (`llm-workers`) as a second workspace member? | The HLD puts both in one repository as separate deployments | Workspace layout; specify only generation | Not blocking | **Answered "no"** (9 December 2026): TL decision, reported by the Ingestion owner on 9 December 2026, not yet written down; the Ingestion workers get their own repository |
 
 ---
 

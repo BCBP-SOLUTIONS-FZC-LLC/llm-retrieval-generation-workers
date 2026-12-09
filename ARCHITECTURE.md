@@ -4,7 +4,7 @@ This document describes the structure, dependency rules and runtime flows of `ll
 
 `llm-workers` is a **private Python worker service** (`github.com/BCBP-SOLUTIONS-FZC-LLC/llm-workers`, Python 3.15+, Temporal Python SDK, LangGraph) with **no API**: it exposes `/health`, `/live`, `/ready` and Prometheus metrics only. Everything a user can do reaches it through the API service (`llm-retrieval-generation`), which validates the request, saves a run row and starts or signals a Temporal workflow. This service executes the workflow and writes its results into the same database the API service reads.
 
-It is the generation and extraction deployment of the Worker Pool, one of four planned deployables of the LLM subsystem (HLD §5, MD-03): Ingestion, Retrieval & Generation, **Worker Pool** (this repo) and Model Gateway. Ingestion's workers are a separate deployment (LLD D-4, I-1); only the generation deployment exists here.
+It is the generation and extraction deployment of the Worker Pool, one of four planned deployables of the LLM subsystem (HLD §5, MD-03): Ingestion, Retrieval & Generation, **Worker Pool** (this repo) and Model Gateway. Ingestion's workers get their own repository and deployment (LLD D-4, I-1: TL decision, reported by the Ingestion owner on 9 December 2026, not yet written down); this repository serves Retrieval & Generation only.
 
 **Does not own:** API routes, admission and validation (API service); the schema and migrations (API service); the reusable building blocks and every table write (`rag.engine`, imported as a pinned package); ingestion and re-index workflows (Ingestion); model routing, credentials, residency and quota accounting (Model Gateway); the Temporal cluster (Workflow Engine team); users, tenants and roles (IAM).
 
@@ -56,7 +56,7 @@ deploy/                          helm/ (one Deployment per queue)
 docs/                            LLD, ADRs, module map, traceability
 ```
 
-`ingestion/` is not present; the workspace is laid out so the Ingestion deployment can join with its own settings.
+The Ingestion workers are not in this repository (they have their own, LLD D-4); the workspace has one member, `generation`.
 
 ## Layer rules
 

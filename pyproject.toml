@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Worker Pool of the LLM subsystem (LLD: docs/lld/llm-lld-workers-service.md)"
 requires-python = ">=3.15"
 
-# uv workspace root (LLD §3.2): one member per deployment. `ingestion/` joins later (D-4, I-1).
+# uv workspace root (LLD §3.2): one member per deployment here (`generation`). The Ingestion workers have their own repository (D-4, I-1).
 [tool.uv.workspace]
 members = ["generation"]
 
