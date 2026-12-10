@@ -1,5 +1,5 @@
 import pytest
-from llm_workers_generation.queues import (
+from llm_retrieval_generation_workers.queues import (
     CONTROL_QUEUES,
     WORK_QUEUES,
     Tier,
@@ -58,6 +58,6 @@ def test_control_queue_and_kind() -> None:
 
 def test_enterprise_plans_match_the_engine_where_installed() -> None:
     ids = pytest.importorskip("rag.domain.workflows.ids")
-    from llm_workers_generation.queues import ENTERPRISE_PLANS
+    from llm_retrieval_generation_workers.queues import ENTERPRISE_PLANS
 
     assert ENTERPRISE_PLANS == ids.ENTERPRISE_PLANS  # WQ-1: one definition of "enterprise"

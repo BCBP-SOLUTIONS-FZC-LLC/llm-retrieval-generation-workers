@@ -5,8 +5,8 @@ import logging
 
 import pytest
 from fastapicommon.telemetry import active_tracing_config, shutdown_tracing
-from llm_workers_generation.config import Settings
-from llm_workers_generation.observability.setup import (
+from llm_retrieval_generation_workers.config import Settings
+from llm_retrieval_generation_workers.observability.setup import (
     build_interceptors,
     init_observability,
     shutdown_observability,
@@ -37,7 +37,7 @@ def _reset_tracing():  # noqa: ANN202
 
 
 def test_platform_logging_formats_the_workers_own_log_as_json_in_production(capfd) -> None:  # noqa: ANN001
-    from llm_workers_generation.worker import log
+    from llm_retrieval_generation_workers.worker import log
 
     init_observability(PROD, registry=CollectorRegistry())
     log.warning("fanout_global_disagrees_with_fleet_cap", fleet_cap=96)
@@ -62,7 +62,11 @@ def test_tracer_provider_is_installed_by_fastapicommon_only_where_an_endpoint_is
         s, registry=CollectorRegistry()
     )  # "none" keeps spans in process: no exporter in a test
     cfg = active_tracing_config()
-    assert cfg is not None and cfg.service_name == "llm-workers" and cfg.service_version == "b1"
+    assert (
+        cfg is not None
+        and cfg.service_name == "llm-retrieval-generation-workers"
+        and cfg.service_version == "b1"
+    )
     assert cfg.domain == "llm" and len(build_interceptors(s)) == 1
     shutdown_observability()
     assert active_tracing_config() is None
@@ -82,21 +86,21 @@ def test_metrics_identity_is_checked_at_start_and_an_unknown_environment_fails_f
         init_observability(settings(observability_domain="nope"), registry=CollectorRegistry())
 
 
-def test_the_worker_identity_gives_the_llm_workers_prefix_and_blocks_engine_metrics(
+def test_the_worker_identity_gives_the_llm_retrieval_generation_workers_prefix_and_blocks_engine_metrics(
     app_registry,
 ) -> None:  # noqa: ANN001
-    """One process, one metrics identity. With ``llm-workers`` the engine's own Tier 3 names
+    """One process, one metrics identity. With ``llm-retrieval-generation-workers`` the engine's own Tier 3 names
     (``llm_retrieval_generation_*``) raise ValueError, which is why ``build_rag_engine`` turns the engine's
     metrics off in a worker (ADR-0006)."""
     from fastapicommon.metrics import new_counter
 
-    new_counter("llm_workers_probe_total", "x", registry=app_registry)
-    with pytest.raises(ValueError, match="llm_workers_"):
+    new_counter("llm_retrieval_generation_workers_probe_total", "x", registry=app_registry)
+    with pytest.raises(ValueError, match="llm_retrieval_generation_workers_"):
         new_counter("llm_retrieval_generation_probe_total", "x", registry=app_registry)
 
 
 def test_metrics_disabled_initialises_nothing_and_still_logs(capfd) -> None:  # noqa: ANN001
-    from llm_workers_generation.observability.app_metrics import app_metrics
+    from llm_retrieval_generation_workers.observability.app_metrics import app_metrics
 
     off = settings(enable_metrics=False)
     init_observability(off, registry=CollectorRegistry())
@@ -115,7 +119,7 @@ def test_metrics_disabled_initialises_nothing_and_still_logs(capfd) -> None:  # 
 
 def test_the_environment_label_is_the_same_on_both_endpoints() -> None:
     """``init_metrics`` normalises ``APP_ENV``; the Temporal runtime's tags must too (naming rule 8)."""
-    from llm_workers_generation.observability.setup import platform_labels
+    from llm_retrieval_generation_workers.observability.setup import platform_labels
 
     assert (
         platform_labels(
@@ -130,7 +134,7 @@ def test_the_environment_label_is_the_same_on_both_endpoints() -> None:
     )
     assert platform_labels(settings(app_env="test")) == {
         "domain": "llm",
-        "service": "llm-workers",
+        "service": "llm-retrieval-generation-workers",
         "environment": "test",
     }
     with pytest.raises(ValueError, match="environment 'production'"):

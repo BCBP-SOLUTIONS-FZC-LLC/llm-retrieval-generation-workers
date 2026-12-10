@@ -5,8 +5,8 @@ from uuid import uuid4
 
 import pytest
 from fake_engine import FakeDb, FakeEngineApi
-from llm_workers_generation.activities.engine_api import ERRORS
-from llm_workers_generation.activities.generation import _conflicts, _parse_facts
+from llm_retrieval_generation_workers.activities.engine_api import ERRORS
+from llm_retrieval_generation_workers.activities.generation import _conflicts, _parse_facts
 
 API = FakeEngineApi(FakeDb())
 SECTION = str(uuid4())

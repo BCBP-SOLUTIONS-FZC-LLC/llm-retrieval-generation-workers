@@ -1,6 +1,6 @@
 # Module map
 
-For every module: purpose, assumptions, LLD sections, replay-safety, security. `generation/src/llm_workers_generation/`.
+For every module: purpose, assumptions, LLD sections, replay-safety, security. `generation/src/llm_retrieval_generation_workers/`.
 
 | Module | Purpose | Assumptions | LLD | Replay safety | Security |
 |---|---|---|---|---|---|

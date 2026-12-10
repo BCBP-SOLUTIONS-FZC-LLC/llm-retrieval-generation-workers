@@ -1,6 +1,6 @@
 # Contributing
 
-This is an internal LLM-subsystem service for the XpertPMS platform: the Worker Pool's generation and extraction deployment. This guide covers development setup, how to extend the service, test requirements, and the PR process for `llm-workers`. Read [`README.md`](README.md) for what the service does, [`ARCHITECTURE.md`](ARCHITECTURE.md) for how it is built and [`docs/lld/llm-lld-workers-service.md`](docs/lld/llm-lld-workers-service.md) for why.
+This is an internal LLM-subsystem service for the XpertPMS platform: the Worker Pool's generation and extraction deployment. This guide covers development setup, how to extend the service, test requirements, and the PR process for `llm-retrieval-generation-workers`. Read [`README.md`](README.md) for what the service does, [`ARCHITECTURE.md`](ARCHITECTURE.md) for how it is built and [`docs/lld/llm-lld-workers-service.md`](docs/lld/llm-lld-workers-service.md) for why.
 
 ## Prerequisites
 
@@ -13,8 +13,8 @@ This is an internal LLM-subsystem service for the XpertPMS platform: the Worker 
 ## Development setup
 
 ```bash
-git clone https://github.com/BCBP-SOLUTIONS-FZC-LLC/llm-workers
-cd llm-workers
+git clone https://github.com/BCBP-SOLUTIONS-FZC-LLC/llm-retrieval-generation-workers
+cd llm-retrieval-generation-workers
 make setup      # .venv + uv sync --locked, copies .env-example to .env, installs the git hooks
 make lint       # verify the linter passes
 make test       # unit, workflow (time-skipping), replay and security tests
@@ -30,8 +30,8 @@ The database, caches and model stub that the engine needs come from the source r
 
 ```
 pyproject.toml, uv.lock          uv workspace root, locked
-generation/                      the one member today: package llm-workers-generation
-  src/llm_workers_generation/
+generation/                      the one member today: package llm-retrieval-generation-workers
+  src/llm_retrieval_generation_workers/
     workflows/                   GenerationWorkflow, SectionWorkflow, ExtractionWorkflow, TenantSlots (no I/O)
     activities/                  the 15 activities, the EngineApi port, the one module that imports rag.engine
     graphs/                      the LangGraph section graph
@@ -72,13 +72,13 @@ These are contracts with the API service. Read `docs/worker-pool-contract.md`; t
 
 ### Adding an environment variable
 
-1. Add a typed field to `Settings` in `generation/src/llm_workers_generation/config.py`; the variable is the upper-cased field name. Give it a range check and, if it must agree with another setting, a rule in `_validate`.
+1. Add a typed field to `Settings` in `generation/src/llm_retrieval_generation_workers/config.py`; the variable is the upper-cased field name. Give it a range check and, if it must agree with another setting, a rule in `_validate`.
 2. Add it to `.env-example` with a comment, and to the Helm `values.yaml` and `templates/deployment.yaml` if a pod needs it.
 3. If a workflow reads the value, it is not an environment variable: see ADR-0004.
 
 ### Adding a metric
 
-Where is it recorded? **From an activity or the worker process:** add it to `observability/app_metrics.py` as a fastapicommon collector (`new_counter` ends `_total`, `new_histogram` ends `_seconds`, a gauge never ends `_total`; the name starts `llm_workers_`; the library refuses a wrong suffix or an id-like label). A quantity that is not seconds (tokens, cost) is a counter, not a histogram. **Only inside workflow code:** first ask whether an activity at that moment can record it; if not, add it to `observability/metrics.py` (Temporal's meter), which must stay sandbox-safe and is a named exception (ADR-0006). Never import fastapicommon under `workflows/`. Labels come from the allow-list only: **no tenant, user or document id** (OBS-2); `unit/test_metrics.py` rejects it and checks each instrument is accounted for once. Emit it where the event happens, and update `docs/lld-traceability.md` if the built count changes.
+Where is it recorded? **From an activity or the worker process:** add it to `observability/app_metrics.py` as a fastapicommon collector (`new_counter` ends `_total`, `new_histogram` ends `_seconds`, a gauge never ends `_total`; the name starts `llm_retrieval_generation_workers_`; the library refuses a wrong suffix or an id-like label). A quantity that is not seconds (tokens, cost) is a counter, not a histogram. **Only inside workflow code:** first ask whether an activity at that moment can record it; if not, add it to `observability/metrics.py` (Temporal's meter), which must stay sandbox-safe and is a named exception (ADR-0006). Never import fastapicommon under `workflows/`. Labels come from the allow-list only: **no tenant, user or document id** (OBS-2); `unit/test_metrics.py` rejects it and checks each instrument is accounted for once. Emit it where the event happens, and update `docs/lld-traceability.md` if the built count changes.
 
 ### Changing the engine pin
 
@@ -184,7 +184,7 @@ test(security): add a canary case for a failure raised inside the section graph
 
 ## Deployment
 
-**Partly planned.** A `Dockerfile` exists (repository root; `make docker-build`), a Helm chart exists in `deploy/helm/llm-workers/` (one Deployment per queue, KEDA scaler, PDB, network policy; rendered and linted, never applied to a cluster), and `.github/workflows/release.yml` builds, scans, smoke-tests, pushes and signs the image on a version tag (never run; no tag exists). CI validates and builds; it publishes an image only on a push to `main`, and nothing deploys it.
+**Partly planned.** A `Dockerfile` exists (repository root; `make docker-build`), a Helm chart exists in `deploy/helm/llm-retrieval-generation-workers/` (one Deployment per queue, KEDA scaler, PDB, network policy; rendered and linted, never applied to a cluster), and `.github/workflows/release.yml` builds, scans, smoke-tests, pushes and signs the image on a version tag (never run; no tag exists). CI validates and builds; it publishes an image only on a push to `main`, and nothing deploys it.
 
 **On push to `main` and on pull requests** (`.github/workflows/ci.yml`, skipped for Markdown-only changes):
 

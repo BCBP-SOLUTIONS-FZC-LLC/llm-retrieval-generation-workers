@@ -9,11 +9,15 @@ from types import SimpleNamespace
 import httpx
 import pytest
 from fake_engine import FakeDb, FakeEngineApi, make_input
-from llm_workers_generation import worker as worker_mod
-from llm_workers_generation.config import Settings
-from llm_workers_generation.observability.ops import OpsServerError, Readiness, start_ops
-from llm_workers_generation.observability.setup import build_interceptors, build_runtime
-from llm_workers_generation.operator.commands import Operator, drain_report, list_live_runs
+from llm_retrieval_generation_workers import worker as worker_mod
+from llm_retrieval_generation_workers.config import Settings
+from llm_retrieval_generation_workers.observability.ops import OpsServerError, Readiness, start_ops
+from llm_retrieval_generation_workers.observability.setup import build_interceptors, build_runtime
+from llm_retrieval_generation_workers.operator.commands import (
+    Operator,
+    drain_report,
+    list_live_runs,
+)
 from temporalio.testing import WorkflowEnvironment
 
 pytestmark = pytest.mark.integration
@@ -59,7 +63,7 @@ def free_port() -> int:
 
 
 async def test_ops_server_serves_health_probes_and_metrics(app_registry) -> None:  # noqa: ANN001
-    from llm_workers_generation.observability.app_metrics import app_metrics
+    from llm_retrieval_generation_workers.observability.app_metrics import app_metrics
 
     app_metrics().slot_waited("standard", 1.0)
     readiness = Readiness()
@@ -74,7 +78,10 @@ async def test_ops_server_serves_health_probes_and_metrics(app_registry) -> None
             assert (await c.get("/nope")).status_code == 404
             metrics = await c.get("/metrics")
             assert metrics.status_code == 200
-            assert 'llm_workers_slot_wait_seconds_count{domain="llm"' in metrics.text
+            assert (
+                'llm_retrieval_generation_workers_slot_wait_seconds_count{domain="llm"'
+                in metrics.text
+            )
             assert "platform_" in metrics.text  # fastapicommon's own collectors on the same page
     finally:
         await ops.stop()
@@ -250,7 +257,7 @@ async def test_operator_commands() -> None:
 
 async def test_replay_directory_replays_committed_histories(tmp_path) -> None:  # noqa: ANN001
     from harness import stack
-    from llm_workers_generation.versioning.replay import replay_directory
+    from llm_retrieval_generation_workers.versioning.replay import replay_directory
 
     async with stack(FakeDb(), queue="llm-extraction") as s:
         h = await s.client.start_workflow(

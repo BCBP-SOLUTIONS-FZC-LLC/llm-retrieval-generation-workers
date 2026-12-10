@@ -4,8 +4,8 @@ import pytest
 from fake_engine import FakeDb, make_input
 from harness import stack
 from history import family, history_contains
-from llm_workers_generation.codec.failure import build_data_converter
-from llm_workers_generation.codec.payload_codec import StaticKeyProvider
+from llm_retrieval_generation_workers.codec.failure import build_data_converter
+from llm_retrieval_generation_workers.codec.payload_codec import StaticKeyProvider
 
 pytestmark = pytest.mark.integration
 

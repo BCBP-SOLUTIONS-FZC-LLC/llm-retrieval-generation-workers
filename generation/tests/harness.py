@@ -9,10 +9,10 @@ from dataclasses import dataclass
 from typing import Any
 
 from fake_engine import FakeDb, FakeEngineApi, make_input
-from llm_workers_generation.activities.build import build_activities
-from llm_workers_generation.queues import control_queue
-from llm_workers_generation.versioning.deployment import deployment_config
-from llm_workers_generation.workflows import WORKFLOWS
+from llm_retrieval_generation_workers.activities.build import build_activities
+from llm_retrieval_generation_workers.queues import control_queue
+from llm_retrieval_generation_workers.versioning.deployment import deployment_config
+from llm_retrieval_generation_workers.workflows import WORKFLOWS
 from temporalio.api.workflowservice.v1 import SetWorkerDeploymentCurrentVersionRequest
 from temporalio.client import Client, WorkflowHandle
 from temporalio.service import RPCError
@@ -170,9 +170,9 @@ async def make_current(client: Client, deployment: str, build_id: str = BUILD_ID
 
 async def slots(s: Stack, tenant: str, limit: int = 10, lease: int = 2100):  # noqa: ANN201
     """``(handle, acquire)`` for a tenant's ``TenantSlots``: update-with-start, one operation per call."""
-    from llm_workers_generation.activities.slots import slots_workflow_id
-    from llm_workers_generation.types import SlotRequest, TenantSlotsInput
-    from llm_workers_generation.workflows import TenantSlots
+    from llm_retrieval_generation_workers.activities.slots import slots_workflow_id
+    from llm_retrieval_generation_workers.types import SlotRequest, TenantSlotsInput
+    from llm_retrieval_generation_workers.workflows import TenantSlots
     from temporalio.client import WithStartWorkflowOperation, WorkflowUpdateStage
     from temporalio.common import WorkflowIDConflictPolicy
 

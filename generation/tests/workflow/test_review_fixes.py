@@ -5,8 +5,8 @@ from datetime import timedelta
 
 from fake_engine import FakeDb
 from harness import stack
-from llm_workers_generation import tuning
-from llm_workers_generation.activities.slots import SlotActivities
+from llm_retrieval_generation_workers import tuning
+from llm_retrieval_generation_workers.activities.slots import SlotActivities
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 

@@ -4,7 +4,7 @@ import dataclasses
 import inspect
 
 import llm_models.workers as plain
-import llm_workers_generation.types as ours
+import llm_retrieval_generation_workers.types as ours
 
 FORBIDDEN = (
     "text",

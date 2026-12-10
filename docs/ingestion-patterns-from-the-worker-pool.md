@@ -23,7 +23,7 @@ Written 9 December 2026, for the Ingestion owner. The Ingestion workers get thei
 
 | What | Why |
 |---|---|
-| The names: `llm_workers_*` metrics, `llm-workers*` Secrets, namespace, image path, `llm-generation-<env>` Temporal namespace | Each is this deployment's contract (`VERSIONING.md`); the Ingestion pool needs its own namespace and a prefix Platform ratifies (the Observability Standard: Tier 3, named for the service) |
+| The names: `llm_retrieval_generation_workers_*` metrics, `llm-retrieval-generation-workers*` Secrets, namespace, image path, `llm-generation-<env>` Temporal namespace | Each is this deployment's contract (`VERSIONING.md`); the Ingestion pool needs its own namespace and a prefix Platform ratifies (the Observability Standard: Tier 3, named for the service) |
 | WB-1 (imports `rag.engine` and the plain types only) and `engine_api_v1.json`, `engine-bump.yml` (pins `engine-v*` tags of the R&G repository) | R&G's engine. Ingestion needs its own pin, tag pattern and contract snapshot |
 | The task queues and their tiers (six queues, control queues, `dedicated_queue`, the load shedder keyed on Gateway attempts) | Built for generation: Gateway calls, tenant slots per queue (`TenantSlots`, ADR-0005), fan-out limits. Ingestion's work (parsing, scanned pages, admission at intake: its open item A11) has a different bottleneck; copy the idea of a per-tenant bound, not the numbers |
 | Quota pause and the freeze pause (`QuotaRefused`, `TenantAccessSuspended`, `suspended` rows, `pausable` activities, the 30-day bound) | Specific to the Model Gateway's quota and to `generation_runs`. Ingestion's own statuses and tenant states must be read from its design |

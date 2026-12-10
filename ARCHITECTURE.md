@@ -1,8 +1,8 @@
 # Architecture
 
-This document describes the structure, dependency rules and runtime flows of `llm-workers`. The design is [`docs/lld/llm-lld-workers-service.md`](docs/lld/llm-lld-workers-service.md); this file says how the code is laid out to meet it. Where each rule is built and tested: [`docs/lld-traceability.md`](docs/lld-traceability.md). Per-module purpose, assumptions and security notes: [`docs/module-map.md`](docs/module-map.md).
+This document describes the structure, dependency rules and runtime flows of `llm-retrieval-generation-workers`. The design is [`docs/lld/llm-lld-workers-service.md`](docs/lld/llm-lld-workers-service.md); this file says how the code is laid out to meet it. Where each rule is built and tested: [`docs/lld-traceability.md`](docs/lld-traceability.md). Per-module purpose, assumptions and security notes: [`docs/module-map.md`](docs/module-map.md).
 
-`llm-workers` is a **private Python worker service** (`github.com/BCBP-SOLUTIONS-FZC-LLC/llm-workers`, Python 3.15+, Temporal Python SDK, LangGraph) with **no API**: it exposes `/health`, `/live`, `/ready` and Prometheus metrics only. Everything a user can do reaches it through the API service (`llm-retrieval-generation`), which validates the request, saves a run row and starts or signals a Temporal workflow. This service executes the workflow and writes its results into the same database the API service reads.
+`llm-retrieval-generation-workers` is a **private Python worker service** (`github.com/BCBP-SOLUTIONS-FZC-LLC/llm-retrieval-generation-workers`, Python 3.15+, Temporal Python SDK, LangGraph) with **no API**: it exposes `/health`, `/live`, `/ready` and Prometheus metrics only. Everything a user can do reaches it through the API service (`llm-retrieval-generation`), which validates the request, saves a run row and starts or signals a Temporal workflow. This service executes the workflow and writes its results into the same database the API service reads.
 
 It is the generation and extraction deployment of the Worker Pool, one of four planned deployables of the LLM subsystem (HLD §5, MD-03): Ingestion, Retrieval & Generation, **Worker Pool** (this repo) and Model Gateway. Ingestion's workers get their own repository and deployment (LLD D-4, I-1: TL decision, reported by the Ingestion owner on 9 December 2026, not yet written down); this repository serves Retrieval & Generation only.
 
@@ -19,7 +19,7 @@ flowchart LR
     U[User] --> T[Tender Service]
     T --> API[API service<br/>llm-retrieval-generation]
     API -->|start_workflow, signal_workflow| TM[Temporal<br/>llm-generation namespace]
-    TM --> W[llm-workers<br/>worker processes]
+    TM --> W[llm-retrieval-generation-workers<br/>worker processes]
     W -->|imports| ENG[Engine package<br/>search, prompt, draft, verify, save]
     API -->|imports| ENG
     ENG --> PG[(llm_generation<br/>llm_corpus)]
@@ -39,7 +39,7 @@ Follows LLD §3.2, not clean architecture. One `uv` workspace, one member per de
 pyproject.toml, uv.lock          workspace root, locked
 generation/                      this deployment: generation and extraction workers
   pyproject.toml                 requires-python 3.15; pins the engine (rag.engine + llm_models.workers)
-  src/llm_workers_generation/
+  src/llm_retrieval_generation_workers/
     workflows/                   GenerationWorkflow, SectionWorkflow, ExtractionWorkflow, TenantSlots
     activities/                  activity wrappers and the orchestration steps; the EngineApi port
     graphs/                      the section graph (LangGraph), built on the engine's building blocks
@@ -173,7 +173,7 @@ No readable content crosses into Temporal history: identifiers, enums and counts
 
 - **Logs and traces:** `platform-fastapicommon` (`configure_logging`, `init_tracing`); the stdlib `temporalio` loggers come out in the same format. Workflow code keeps the SDK's workflow logger.
 - **Ops server** (`observability/ops.py`, `HEALTH_PORT`, default 8080): a small FastAPI app with fastapicommon's health router (`/health`, `/live`, `/ready`) and metrics router (`/metrics`), run by `uvicorn.Server.serve()` as one task in the worker's loop. `/ready` is true while the Temporal connection is up and both workers poll, and goes 503 first when the worker is told to stop; the server itself stops after the drain. **Runbook:** a draining pod leaves its workflow RUNNING for another pod to continue; do not terminate or reset the run.
-- **Metrics (25 in the LLD, 21 built, plus one gauge outside the 25, `client_certificate_expiry_seconds`):** 12 activity-side metrics (the 12th is `load_shed_steps`, standard queues only) are fastapicommon Tier 3 collectors named `llm_workers_*` (`observability/app_metrics.py`), served at `/metrics` next to `platform_*`. 9 workflow-side metrics stay on Temporal's `workflow.metric_meter()` (`observability/metrics.py`), and the Temporal `Runtime` also serves the SDK's own telemetry: both on `METRICS_BIND_ADDRESS` (9464). These are the two named exceptions to "metrics through fastapicommon". Two scrape targets exist today; whether to keep two, merge or push over OTLP is open ([ADR-0006](docs/adr/0006-environment-and-deviations.md)). Labels come from a bounded allow-list (no tenant, user or document id). The Observability Standard is applied: every metric is Tier 3, `domain`, `service` and `environment` are set on both endpoints (`observability/setup.py::platform_labels`), and `make metrics-lint` runs the platform linter over the real scrape of both; the SDK's `temporal_*` names are a named exception ([ADR-0006](docs/adr/0006-environment-and-deviations.md)). 4 metrics are not built (`runs_suspended`, `runs_awaiting_gate`, `tenants_waiting`, `cost_per_document`: no truthful event or source) and the engine's own metrics are off in a worker (WOQ-22).
+- **Metrics (25 in the LLD, 21 built, plus one gauge outside the 25, `client_certificate_expiry_seconds`):** 12 activity-side metrics (the 12th is `load_shed_steps`, standard queues only) are fastapicommon Tier 3 collectors named `llm_retrieval_generation_workers_*` (`observability/app_metrics.py`), served at `/metrics` next to `platform_*`. 9 workflow-side metrics stay on Temporal's `workflow.metric_meter()` (`observability/metrics.py`), and the Temporal `Runtime` also serves the SDK's own telemetry: both on `METRICS_BIND_ADDRESS` (9464). These are the two named exceptions to "metrics through fastapicommon". Two scrape targets exist today; whether to keep two, merge or push over OTLP is open ([ADR-0006](docs/adr/0006-environment-and-deviations.md)). Labels come from a bounded allow-list (no tenant, user or document id). The Observability Standard is applied: every metric is Tier 3, `domain`, `service` and `environment` are set on both endpoints (`observability/setup.py::platform_labels`), and `make metrics-lint` runs the platform linter over the real scrape of both; the SDK's `temporal_*` names are a named exception ([ADR-0006](docs/adr/0006-environment-and-deviations.md)). 4 metrics are not built (`runs_suspended`, `runs_awaiting_gate`, `tenants_waiting`, `cost_per_document`: no truthful event or source) and the engine's own metrics are off in a worker (WOQ-22).
 - A tracing interceptor is on when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. 12 of the 17 alert rows are in the chart as 14 rules (`alerts.enabled`; the rest are the cluster's, the API's, or have no metric) and 18 runbooks exist (`docs/runbooks/`, plus the index); SLO starting values are in `docs/slo.md`, none calibrated (LLD §15.4 to §15.6).
 
 ## Testing strategy
@@ -182,7 +182,7 @@ Unit, workflow (Temporal time-skipping), replay, security (a canary string must 
 
 ## Deployment
 
-A `Dockerfile` (repository root), a Helm chart (`deploy/helm/llm-workers`: one Deployment per queue, KEDA scaler on task-queue backlog, PDB, network policy) and CI/release workflows exist. The chart has been rendered and linted (`helm`), nothing else has run: the image is not built, the workflows have never run on GitHub and nothing was applied to a cluster. Pods spread across zones and drain within `WORKER_SHUTDOWN_GRACE_SECONDS`. See [`VERSIONING.md`](VERSIONING.md#planned-not-yet-in-place) for what is planned.
+A `Dockerfile` (repository root), a Helm chart (`deploy/helm/llm-retrieval-generation-workers`: one Deployment per queue, KEDA scaler on task-queue backlog, PDB, network policy) and CI/release workflows exist. The chart has been rendered and linted (`helm`), nothing else has run: the image is not built, the workflows have never run on GitHub and nothing was applied to a cluster. Pods spread across zones and drain within `WORKER_SHUTDOWN_GRACE_SECONDS`. See [`VERSIONING.md`](VERSIONING.md#planned-not-yet-in-place) for what is planned.
 
 ## Not built
 

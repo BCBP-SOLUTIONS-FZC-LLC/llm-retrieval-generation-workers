@@ -8,7 +8,7 @@ errors end the run at once (terminal) or are retried by the activity policy (out
 
 from fake_engine import FakeDb
 from harness import stack
-from llm_workers_generation import tuning
+from llm_retrieval_generation_workers import tuning
 
 
 async def _end(db: FakeDb) -> dict[str, object]:

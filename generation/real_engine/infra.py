@@ -20,7 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-LABEL = "llm-workers-real-engine-test"
+LABEL = "llm-retrieval-generation-workers-real-engine-test"
 
 
 def docker(*args: str) -> str:

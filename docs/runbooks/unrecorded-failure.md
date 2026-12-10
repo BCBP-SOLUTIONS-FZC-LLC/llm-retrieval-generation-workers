@@ -1,6 +1,6 @@
 # An unrecorded failure
 
-**What you see.** A workflow ended with the failure type `UnrecordedFailure` (alert: `llm_workers_unrecorded_failures_total`). The run could not write its own ending for the whole window (60 minutes), so the row is still open.
+**What you see.** A workflow ended with the failure type `UnrecordedFailure` (alert: `llm_retrieval_generation_workers_unrecorded_failures_total`). The run could not write its own ending for the whole window (60 minutes), so the row is still open.
 
 **Check and do.**
 1. The cause is almost always the database (see `database-outage.md`): `fail_run` or `complete_run` could not write.

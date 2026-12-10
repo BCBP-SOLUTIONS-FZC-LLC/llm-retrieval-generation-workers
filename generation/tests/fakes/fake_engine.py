@@ -25,7 +25,7 @@ from llm_models.workers import (
     SectionOutcome,
     SectionRef,
 )
-from llm_workers_generation import shedding
+from llm_retrieval_generation_workers import shedding
 from rag.domain.generation.run import RUN_TRANSITIONS  # the real engine's run state machine
 from rag.domain.shared.enums import RunStatus
 

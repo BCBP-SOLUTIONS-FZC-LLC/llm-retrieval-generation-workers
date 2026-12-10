@@ -2,7 +2,7 @@
 
 import pytest
 from fake_engine import FakeDb, FakeEngineApi, ScopeRevoked, make_input
-from llm_workers_generation.activities._guard import run_activity
+from llm_retrieval_generation_workers.activities._guard import run_activity
 from temporalio.exceptions import ApplicationError
 
 PAUSED = "paused"

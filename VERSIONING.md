@@ -1,6 +1,6 @@
 # Versioning and releases
 
-This repository is a **deployed Python worker service**, not a library other services `pip install`. It consumes one versioned API, `rag.engine` (with the stdlib-only `llm_models.workers`) from `llm-retrieval-generation`, and it exposes a runtime contract to the API service, the Temporal cluster and operators. **`rag.engine` is pinned by git tag**: `ENGINE_API_VERSION` follows SemVer in the engine repository, `src/rag/engine/engine_api_v1.json` there records its shape, and `generation/tests/contract/engine_api_v1.json` here is the copy this repo is tested against. What gets versioned here is the **container image** (`ghcr.io/bcbp-solutions-fzc-llc/llm-workers-generation`, planned: see [Planned](#planned-not-yet-in-place)) plus that runtime contract. Versions are published with **Git tags** and described in [CHANGELOG.md](./CHANGELOG.md).
+This repository is a **deployed Python worker service**, not a library other services `pip install`. It consumes one versioned API, `rag.engine` (with the stdlib-only `llm_models.workers`) from `llm-retrieval-generation`, and it exposes a runtime contract to the API service, the Temporal cluster and operators. **`rag.engine` is pinned by git tag**: `ENGINE_API_VERSION` follows SemVer in the engine repository, `src/rag/engine/engine_api_v1.json` there records its shape, and `generation/tests/contract/engine_api_v1.json` here is the copy this repo is tested against. What gets versioned here is the **container image** (`ghcr.io/bcbp-solutions-fzc-llc/llm-retrieval-generation-workers`, planned: see [Planned](#planned-not-yet-in-place)) plus that runtime contract. Versions are published with **Git tags** and described in [CHANGELOG.md](./CHANGELOG.md).
 
 This document follows the same SemVer / image-tag / maintainer-process layout as `llm-retrieval-generation/VERSIONING.md`. Where this service has no mechanism yet (a published image, a deploy gate, an engine tag), the section says so instead of describing it as if it existed. Every such item is marked **Planned** and tracked in one table below.
 
@@ -25,7 +25,7 @@ We use [SemVer 2.0.0](https://semver.org/): `MAJOR.MINOR.PATCH` (e.g. `v1.2.3`).
 | Bump | When you change | Examples |
 |------|-----------------|----------|
 | **MAJOR** | Breaking change in the runtime contract (below) | Renaming or removing a workflow, signal or activity name, a task queue name, a run-input or signal field the API service sends, a metric name, a required env var; a change to workflow code without a patch marker that breaks histories of runs still open; moving to an engine major version |
-| **MINOR** | New backward-compatible capability | A new activity or workflow, a new optional signal field, a new queue or search attribute, a new `llm_workers_*` metric, a new optional env var, an additive engine bump |
+| **MINOR** | New backward-compatible capability | A new activity or workflow, a new optional signal field, a new queue or search attribute, a new `llm_retrieval_generation_workers_*` metric, a new optional env var, an additive engine bump |
 | **PATCH** | Backward-compatible fix | Bug fix, performance improvement, dependency bump with no observable change, documentation-only correction, a workflow change behind a patch marker that does not alter behaviour |
 
 ### What counts as the runtime contract
@@ -35,13 +35,13 @@ We use [SemVer 2.0.0](https://semver.org/): `MAJOR.MINOR.PATCH` (e.g. `v1.2.3`).
 | Workflow type names (`GenerationWorkflow`, `SectionWorkflow`, `ExtractionWorkflow`, `TenantSlots`), signal names (`approve_outline`, `revise_outline`, `cancel`, `resume`), activity names (the 15 in LLD §7.2, plus `acquire_slot` and `release_slot`), workflow ids (`{artefact_id}`, `regen:{base_version_id}`, `{parent}:s:{section}:{stage}`, `slots:{queue}:{tenant}`). **Never renamed** (WV-2) | Python module and class names, file layout: nothing outside this process imports them |
 | The six work queue names and their `-control` queues; the Worker Deployment name (the queue) | Pod counts, replica bounds, resource requests |
 | The run input and signal payload shapes: owned by `llm_models.workers` in the engine distribution, so a change there is an engine change first | Activity argument and result types in `types.py`: internal between the workflow and the activities, but changing one needs a patch marker |
-| `llm_workers_*` metric names (dashboards and alerts key off them); the search attributes `RunKind`, `ArtefactId`, `RunStatus` once the operator registers them | Histogram buckets, label cardinality beyond what is documented, SDK-emitted metric names |
+| `llm_retrieval_generation_workers_*` metric names (dashboards and alerts key off them); the search attributes `RunKind`, `ArtefactId`, `RunStatus` once the operator registers them | Histogram buckets, label cardinality beyond what is documented, SDK-emitted metric names |
 | Env var **names and semantics** in `.env-example` (`WORKER_KIND`, `WORKER_TIER`, `TEMPORAL_*`, `PAYLOAD_CODEC_*`, ...) | Env var **defaults** where the LLD says they are starting values |
 | `/health`, `/live`, `/ready` and `/metrics` on `HEALTH_PORT` (the ops server): existence and meaning | `tuning.py` numbers that do not change commands (a change that does needs a patch marker) |
 
 ### Replay safety is part of the contract
 
-A workflow can sit at its gate for 30 days and then be suspended for up to 30 more, so workflow code changes while runs are alive. Any change to the order or number of commands needs `workflow.patched("<id>")`, registered in `generation/src/llm_workers_generation/versioning/patches.py`; `make replay` and the CI replay job replay recorded histories against the new code. A marker is removed only after `retention_days()` (about 60 days at the defaults) with no older run open (WV-4). `GenerationWorkflow` and `TenantSlots` auto-upgrade to the newest build; `SectionWorkflow`, `ExtractionWorkflow` and the activities stay pinned to the build that started them (WV-6). **No marker exists yet:** this is revision one of every workflow.
+A workflow can sit at its gate for 30 days and then be suspended for up to 30 more, so workflow code changes while runs are alive. Any change to the order or number of commands needs `workflow.patched("<id>")`, registered in `generation/src/llm_retrieval_generation_workers/versioning/patches.py`; `make replay` and the CI replay job replay recorded histories against the new code. A marker is removed only after `retention_days()` (about 60 days at the defaults) with no older run open (WV-4). `GenerationWorkflow` and `TenantSlots` auto-upgrade to the newest build; `SectionWorkflow`, `ExtractionWorkflow` and the activities stay pinned to the build that started them (WV-6). **No marker exists yet:** this is revision one of every workflow.
 
 ### Guarantees
 
@@ -66,18 +66,18 @@ Resolve or consciously accept each before a tag is cut.
 
 ## Consume a release
 
-This service is **not** consumed via `pip install`. It is consumed as a **container image**, one Deployment per task queue, started by the Helm chart in `deploy/helm/llm-workers/` (no pipeline applies it yet).
+This service is **not** consumed via `pip install`. It is consumed as a **container image**, one Deployment per task queue, started by the Helm chart in `deploy/helm/llm-retrieval-generation-workers/` (no pipeline applies it yet).
 
 ### Pull and verify the image
 
 **Written, never run: `release.yml` builds, scans, signs and publishes the image on a version tag, but no tag exists.** Once one does:
 
 ```bash
-docker pull ghcr.io/bcbp-solutions-fzc-llc/llm-workers-generation:v0.1.0
+docker pull ghcr.io/bcbp-solutions-fzc-llc/llm-retrieval-generation-workers:v0.1.0
 cosign verify \
-  --certificate-identity-regexp "^https://github\.com/BCBP-SOLUTIONS-FZC-LLC/llm-workers/.github/workflows/.*@refs/tags/.*$" \
+  --certificate-identity-regexp "^https://github\.com/BCBP-SOLUTIONS-FZC-LLC/llm-retrieval-generation-workers/.github/workflows/.*@refs/tags/.*$" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  ghcr.io/bcbp-solutions-fzc-llc/llm-workers-generation@<digest>
+  ghcr.io/bcbp-solutions-fzc-llc/llm-retrieval-generation-workers@<digest>
 ```
 
 ### Image tag scheme
@@ -93,7 +93,7 @@ Pushes to `main` publish `main` and `sha-<short>` tags. Pin production by a **re
 
 ### Run
 
-Each pod runs `llm-workers-generation` (`generation/src/llm_workers_generation/worker.py`): one work worker on `<queue>` and one activity-only worker on `<queue>-control`, with `WORKER_KIND` and `WORKER_TIER` selecting the queue. The engine reads its own database and cache settings, which the chart must provide from secrets.
+Each pod runs `llm-retrieval-generation-workers` (`generation/src/llm_retrieval_generation_workers/worker.py`): one work worker on `<queue>` and one activity-only worker on `<queue>-control`, with `WORKER_KIND` and `WORKER_TIER` selecting the queue. The engine reads its own database and cache settings, which the chart must provide from secrets.
 
 ## Maintainer release process
 
@@ -111,7 +111,7 @@ Pre-release tags (`v1.1.0-rc.1`, `v1.1.0-beta.1`) match the release trigger and 
 
 ## Compatibility matrix
 
-| llm-workers | Python | Engine (`rag.engine`) | `temporalio` | LangGraph | Temporal server |
+| llm-retrieval-generation-workers | Python | Engine (`rag.engine`) | `temporalio` | LangGraph | Temporal server |
 |---|---|---|---|---|---|
 | Unreleased (`main`) | `>=3.15` (image 3.15.2; developed on 3.15.0) | 1.7.0, pinned by tag `engine-v1.7.0` | `>=1.37,<2` (see `uv.lock`) | `>=1.2,<2` (see `uv.lock`) | Worker Deployments needed: version not yet stated by the platform team (LLD PL-6, open) |
 

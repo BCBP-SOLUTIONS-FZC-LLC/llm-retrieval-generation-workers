@@ -1,6 +1,6 @@
 # A quota suspension storm
 
-**What you see.** Many runs are `suspended` with reason `quota_exhausted`; `llm_workers_quota_suspensions_total` climbs; more than 20 runs stay suspended for over 24 hours.
+**What you see.** Many runs are `suspended` with reason `quota_exhausted`; `llm_retrieval_generation_workers_quota_suspensions_total` climbs; more than 20 runs stay suspended for over 24 hours.
 
 **Check and do.**
 1. A quota refusal is a result, not a failure: the run waits (up to 30 days from its `suspended_at`) for a `resume` signal or for the hourly row check.

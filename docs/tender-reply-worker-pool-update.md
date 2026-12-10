@@ -1,6 +1,6 @@
 # Replacement text for the Worker Pool section of `reply-to-tender-llm-generation-and-retrieval.md`
 
-For the sibling to add in its PR #29 (one editor of the file, so nothing is edited in two places). Each block replaces the line named, in the section `## Reply: Worker Pool (llm-workers)` as merged in `main` (877f33c). Written 2 December 2026, after the Worker Pool re-pinned to `engine-v1.3.2` (PR #5 in `llm-workers`, CI green, not yet merged).
+For the sibling to add in its PR #29 (one editor of the file, so nothing is edited in two places). Each block replaces the line named, in the section `## Reply: Worker Pool (llm-retrieval-generation-workers)` as merged in `main` (877f33c). Written 2 December 2026, after the Worker Pool re-pinned to `engine-v1.3.2` (PR #5 in `llm-retrieval-generation-workers`, CI green, not yet merged).
 
 **Line 102, the status labels.** Replace with:
 

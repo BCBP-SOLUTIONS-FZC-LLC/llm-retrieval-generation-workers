@@ -5,7 +5,7 @@ import logging
 from fake_engine import CANARY, FakeDb
 from harness import stack
 from history import family, history_contains
-from llm_workers_generation.workflows._common import RunWorkflowBase  # noqa: F401
+from llm_retrieval_generation_workers.workflows._common import RunWorkflowBase  # noqa: F401
 
 
 async def _histories(s, handle, raw) -> list:  # noqa: ANN001

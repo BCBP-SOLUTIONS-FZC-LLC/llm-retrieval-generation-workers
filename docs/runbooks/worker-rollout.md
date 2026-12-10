@@ -12,7 +12,7 @@
 2. Make the new build the current version of each queue's deployment (`temporal worker deployment set-current-version`, once per deployment). A new run starts on it; `GenerationWorkflow` and `TenantSlots` move to it at their next task (they auto-upgrade, LW-12).
 3. `SectionWorkflow`, `ExtractionWorkflow` and the activities are **pinned**: the old build keeps polling until the sections pinned to it end. **Do not scale it to zero until its pinned workflows have drained.**
 
-**Check.** No `UnrecordedFailure`; `llm_workers_run_deadline_total` and `llm_workers_poison_breaker_total` flat; no restart loop; no rise in workflow task failures; schedule-to-start latency unchanged. A rise in any of them: roll back (`worker-rollback.md`).
+**Check.** No `UnrecordedFailure`; `llm_retrieval_generation_workers_run_deadline_total` and `llm_retrieval_generation_workers_poison_breaker_total` flat; no restart loop; no rise in workflow task failures; schedule-to-start latency unchanged. A rise in any of them: roll back (`worker-rollback.md`).
 
 **Retire the old build** only when no workflow can still be pinned to it. The retention rule is `versioning.patches.retention_days()` (gate + suspension + run). A patch marker is removed only after that long.
 

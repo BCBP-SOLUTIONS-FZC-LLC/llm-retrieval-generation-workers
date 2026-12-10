@@ -1,5 +1,5 @@
 import pytest
-from llm_workers_generation.config import Settings
+from llm_retrieval_generation_workers.config import Settings
 from pydantic import ValidationError
 
 

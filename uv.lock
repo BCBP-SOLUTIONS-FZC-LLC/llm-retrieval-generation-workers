@@ -4,8 +4,8 @@ requires-python = ">=3.15"
 
 [manifest]
 members = [
-    "llm-workers",
-    "llm-workers-generation",
+    "llm-retrieval-generation-workers",
+    "llm-retrieval-generation-workers-workspace",
 ]
 
 [[package]]
@@ -878,12 +878,7 @@ wheels = [
 ]
 
 [[package]]
-name = "llm-workers"
-version = "0.1.0"
-source = { virtual = "." }
-
-[[package]]
-name = "llm-workers-generation"
+name = "llm-retrieval-generation-workers"
 version = "0.1.0"
 source = { editable = "generation" }
 dependencies = [
@@ -934,6 +929,11 @@ dev = [
     { name = "pytest-timeout", specifier = ">=2.3" },
     { name = "ruff", specifier = ">=0.6" },
 ]
+
+[[package]]
+name = "llm-retrieval-generation-workers-workspace"
+version = "0.1.0"
+source = { virtual = "." }
 
 [[package]]
 name = "multidict"

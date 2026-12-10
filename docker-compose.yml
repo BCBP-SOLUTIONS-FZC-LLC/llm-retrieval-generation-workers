@@ -1,4 +1,4 @@
-# Local infrastructure for llm-workers (docker compose up -d): a Temporal dev server and nothing else.
+# Local infrastructure for llm-retrieval-generation-workers (docker compose up -d): a Temporal dev server and nothing else.
 #
 # The database, caches and model stub the engine needs are NOT here. They come from the
 # llm-retrieval-generation repository: `make docker-up` and `make gateway-up` there.

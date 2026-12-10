@@ -72,7 +72,9 @@ def app_registry():  # noqa: ANN201
     from prometheus_client import CollectorRegistry
 
     registry = CollectorRegistry()
-    init_metrics(MetricsOptions("llm-workers", "test", "llm", "test"), registry=registry)
+    init_metrics(
+        MetricsOptions("llm-retrieval-generation-workers", "test", "llm", "test"), registry=registry
+    )
     yield registry
 
 

@@ -28,7 +28,7 @@ async def test_unrecorded_failure_is_retried_then_fails_the_workflow_visibly() -
 
 
 async def test_run_deadline_fails_the_run_and_stops_spending_tokens(monkeypatch) -> None:  # noqa: ANN001
-    from llm_workers_generation import tuning
+    from llm_retrieval_generation_workers import tuning
 
     monkeypatch.setattr(tuning, "RUN_MAX_SECONDS", -1)  # already past the deadline
     db = FakeDb(call_delay=0.0)

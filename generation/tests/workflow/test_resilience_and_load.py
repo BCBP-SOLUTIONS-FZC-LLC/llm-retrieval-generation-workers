@@ -12,11 +12,11 @@ from contextlib import asynccontextmanager
 
 from fake_engine import FakeDb, FakeEngineApi, make_input
 from harness import QUEUE, local_stack, slots, stack
-from llm_workers_generation import tuning
-from llm_workers_generation.activities.build import build_activities
-from llm_workers_generation.queues import control_queue
-from llm_workers_generation.types import SlotRequest
-from llm_workers_generation.workflows import WORKFLOWS, TenantSlots
+from llm_retrieval_generation_workers import tuning
+from llm_retrieval_generation_workers.activities.build import build_activities
+from llm_retrieval_generation_workers.queues import control_queue
+from llm_retrieval_generation_workers.types import SlotRequest
+from llm_retrieval_generation_workers.workflows import WORKFLOWS, TenantSlots
 from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 

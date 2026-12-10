@@ -1,7 +1,7 @@
 """The section graph (LLD §7.3, WA-9..13, WA-18)."""
 
 from llm_models.workers import SectionOutcome
-from llm_workers_generation.graphs.section_graph import (
+from llm_retrieval_generation_workers.graphs.section_graph import (
     build_section_graph,
     initial_state,
     run_section_graph,
@@ -116,7 +116,10 @@ async def test_each_graph_node_is_a_span_that_holds_no_content() -> None:
     exporter = InMemorySpanExporter()
     init_tracing(
         TracingConfig(
-            service_name="llm-workers", domain="llm", environment="test", sample_ratio=1.0
+            service_name="llm-retrieval-generation-workers",
+            domain="llm",
+            environment="test",
+            sample_ratio=1.0,
         ),
         exporter,
     )

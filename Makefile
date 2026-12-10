@@ -1,15 +1,15 @@
 # -----------------------------
 # CONFIG
 # -----------------------------
-APP_NAME      ?= llm-workers
-PKG           ?= llm-workers-generation
+APP_NAME      ?= llm-retrieval-generation-workers
+PKG           ?= llm-retrieval-generation-workers
 GEN           ?= generation
 VENV          ?= .venv
 PY            ?= $(VENV)/bin/python
 # uv from PATH, else the copy `make setup` installs into the venv.
 UV            ?= $(shell command -v uv 2>/dev/null || echo $(VENV)/bin/uv)
 BUILD_VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-IMAGE         ?= llm-workers-generation:dev
+IMAGE         ?= llm-retrieval-generation-workers:dev
 
 export APP_NAME BUILD_VERSION
 
@@ -151,7 +151,7 @@ metrics-lint:
 # The Helm chart: lint and render each environment's values, then validate the manifests against the
 # Kubernetes schemas (kubeconform; the CRDs of KEDA and the Prometheus Operator have no schema here and are
 # skipped). The values below are placeholders for what the platform supplies at install time.
-CHART      ?= deploy/helm/llm-workers
+CHART      ?= deploy/helm/llm-retrieval-generation-workers
 CHART_SET  := --set image.tag=chart-check --set temporal.address=temporal.invalid:7233 \
               --set codecKey.keyId=k1 --set autoscaling.kedaTemporalScaler=keda-scaler.invalid:6000
 .PHONY: chart-check
@@ -160,7 +160,7 @@ chart-check:
 	@command -v kubeconform >/dev/null || { echo "kubeconform is required"; exit 1; }
 	@for e in dev staging prod; do \
 	  helm lint $(CHART) -f $(CHART)/values-$$e.yaml $(CHART_SET) >/dev/null || exit 1; \
-	  helm template llm-workers $(CHART) -f $(CHART)/values-$$e.yaml $(CHART_SET) --set podMonitor.enabled=true --set alerts.enabled=true \
+	  helm template llm-retrieval-generation-workers $(CHART) -f $(CHART)/values-$$e.yaml $(CHART_SET) --set podMonitor.enabled=true --set alerts.enabled=true \
 	    | kubeconform -strict -ignore-missing-schemas -summary -kubernetes-version 1.30.0 || exit 1; \
 	done
 
@@ -175,7 +175,7 @@ test:  ## unit, workflow (time-skipping), replay and security tests; the integra
 
 .PHONY: test-ci
 test-ci:  ## everything, one coverage run
-	$(PY) -m pytest $(GEN)/tests -m "integration or not integration" --cov=llm_workers_generation --cov-report=xml:coverage.xml --cov-report=term
+	$(PY) -m pytest $(GEN)/tests -m "integration or not integration" --cov=llm_retrieval_generation_workers --cov-report=xml:coverage.xml --cov-report=term
 
 .PHONY: cover-check
 cover-check: test-ci

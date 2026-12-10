@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fake_engine import FakeDb
 from harness import local_stack
-from llm_workers_generation import tuning
+from llm_retrieval_generation_workers import tuning
 
 DEADLINE_SECONDS = 10
 

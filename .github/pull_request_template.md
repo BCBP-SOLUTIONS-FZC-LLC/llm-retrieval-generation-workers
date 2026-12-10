@@ -32,7 +32,7 @@ Provide a clear description of the changes.
 - [ ] `CHANGELOG.md` updated (`generation/src/` or `deploy/helm/` changes)
 
 ### Workflows and replay
-*Complete only when `generation/src/llm_workers_generation/workflows/` changed.*
+*Complete only when `generation/src/llm_retrieval_generation_workers/workflows/` changed.*
 - [ ] No I/O, no wall clock, no randomness in workflow code (WD-1, WDT-1..5)
 - [ ] A change to the order or number of commands is behind a `workflow.patched` marker, registered in `versioning/patches.py` (WV-1)
 - [ ] Activity, signal and workflow names are unchanged (WV-2)

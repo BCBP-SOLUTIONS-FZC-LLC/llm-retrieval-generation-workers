@@ -4,8 +4,8 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
-from llm_workers_generation.activities import engine_api
-from llm_workers_generation.activities.engine_api import (
+from llm_retrieval_generation_workers.activities import engine_api
+from llm_retrieval_generation_workers.activities.engine_api import (
     EngineApiGap,
     PackOutlineMissing,
     RagEngineApi,
@@ -157,8 +157,8 @@ async def test_section_text_reads_through_load_section_text(monkeypatch, api) ->
 
 async def test_an_engine_gap_maps_to_a_non_retryable_internal_error() -> None:
     from fake_engine import FakeDb, FakeEngineApi
-    from llm_workers_generation.activities.generation import GenerationActivities
-    from llm_workers_generation.types import FactsRequest
+    from llm_retrieval_generation_workers.activities.generation import GenerationActivities
+    from llm_retrieval_generation_workers.types import FactsRequest
     from temporalio.exceptions import ApplicationError
     from temporalio.testing import ActivityEnvironment
 
@@ -182,8 +182,8 @@ async def test_an_engine_gap_maps_to_a_non_retryable_internal_error() -> None:
 
 async def test_a_pack_without_an_outline_maps_to_a_non_retryable_internal_error() -> None:
     from fake_engine import FakeDb, FakeEngineApi
-    from llm_workers_generation.activities.generation import GenerationActivities
-    from llm_workers_generation.types import OutlineRequest
+    from llm_retrieval_generation_workers.activities.generation import GenerationActivities
+    from llm_retrieval_generation_workers.types import OutlineRequest
     from temporalio.exceptions import ApplicationError
     from temporalio.testing import ActivityEnvironment
 
@@ -209,8 +209,8 @@ async def test_content_unavailable_is_retryable_and_content_free() -> None:
     activity's bounded attempts decide. The error that leaves the activity is the fixed ``Internal``.
     """
     from fake_engine import ContentUnavailable, FakeDb, FakeEngineApi, make_input
-    from llm_workers_generation.activities.generation import GenerationActivities
-    from llm_workers_generation.types import FactsRequest
+    from llm_retrieval_generation_workers.activities.generation import GenerationActivities
+    from llm_retrieval_generation_workers.types import FactsRequest
     from temporalio.exceptions import ApplicationError
     from temporalio.testing import ActivityEnvironment
 

@@ -20,9 +20,9 @@ import asyncpg
 import infra
 import pytest
 from conftest import BUCKET, CAPABILITY, REGION, Stack
-from llm_workers_generation.activities.engine_api import RagEngineApi
-from llm_workers_generation.activities.generation import GenerationActivities
-from llm_workers_generation.types import FactsRequest
+from llm_retrieval_generation_workers.activities.engine_api import RagEngineApi
+from llm_retrieval_generation_workers.activities.generation import GenerationActivities
+from llm_retrieval_generation_workers.types import FactsRequest
 from rag.application.verification.verify import ClaimResult, VerificationResult
 from rag.domain.shared.enums import ClaimOutcome, CompletenessVerdict, EvidenceTier
 from rag.domain.verification.completeness import Completeness
@@ -308,7 +308,7 @@ async def test_5_a_pack_without_an_outline_for_the_capability_is_pack_outline_mi
     stack: Stack,
 ) -> None:
     """A readable pack with no skeleton for the run's capability is the adapter's own, terminal error."""
-    from llm_workers_generation.activities.engine_api import PackOutlineMissing
+    from llm_retrieval_generation_workers.activities.engine_api import PackOutlineMissing
 
     empty = infra.pack_document(CAPABILITY)
     empty["domain_profile"]["outline_skeletons"] = {}

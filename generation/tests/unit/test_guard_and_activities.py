@@ -6,9 +6,9 @@ import fake_engine as fe
 import pytest
 from fake_engine import CANARY, FakeDb, FakeEngineApi, make_input
 from llm_models.workers import SectionJob
-from llm_workers_generation import errors
-from llm_workers_generation.activities.generation import GenerationActivities
-from llm_workers_generation.types import (
+from llm_retrieval_generation_workers import errors
+from llm_retrieval_generation_workers.activities.generation import GenerationActivities
+from llm_retrieval_generation_workers.types import (
     FactsRequest,
     FailRequest,
     OutlineRequest,
@@ -197,7 +197,7 @@ async def test_fail_run_is_guarded_and_reports_whether_it_ended_the_run() -> Non
 async def test_heartbeats_beat_in_the_background_with_ids_only() -> None:
     import asyncio
 
-    from llm_workers_generation.activities.heartbeat import heartbeating
+    from llm_retrieval_generation_workers.activities.heartbeat import heartbeating
 
     beats: list[tuple] = []
     env = ActivityEnvironment()
@@ -215,7 +215,7 @@ async def test_the_guard_feeds_the_load_shedder_only_from_model_calling_activiti
     monkeypatch,  # noqa: ANN001
 ) -> None:
     """A Gateway answer counts as ok, a quota refusal as refused; `outline` and failures count nothing."""
-    from llm_workers_generation import shedding
+    from llm_retrieval_generation_workers import shedding
 
     seen: list[bool] = []
     monkeypatch.setattr(shedding, "record", lambda tenant, *, refused: seen.append(refused))
@@ -276,7 +276,7 @@ async def test_stage_2_gets_the_established_facts_and_stage_1_does_not() -> None
 
 
 async def test_a_content_integrity_failure_is_not_retried() -> None:
-    from llm_workers_generation.activities._guard import code_for
+    from llm_retrieval_generation_workers.activities._guard import code_for
 
     api = fe.FakeEngineApi(FakeDb())
     assert code_for(api, fe.ContentIntegrityFailure()) == (errors.ERR_INTERNAL, True)
@@ -285,7 +285,7 @@ async def test_a_content_integrity_failure_is_not_retried() -> None:
 
 async def test_a_prompt_screening_failure_is_not_retried() -> None:
     """Engine 1.7.0: ``ContentCheckFailed`` and ``ProfileInvalid`` are terminal, never a pass."""
-    from llm_workers_generation.activities._guard import code_for
+    from llm_retrieval_generation_workers.activities._guard import code_for
 
     api = fe.FakeEngineApi(FakeDb())
     assert code_for(api, fe.ContentCheckFailed("system", "r1")) == (errors.ERR_INTERNAL, True)

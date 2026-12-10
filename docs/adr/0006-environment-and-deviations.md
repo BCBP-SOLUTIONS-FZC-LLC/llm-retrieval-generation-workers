@@ -28,7 +28,7 @@
      `reconcile_recovered_total`, `run_deadline_total`, `poison_breaker_total`, `unrecorded_failures_total`
      (`observability/metrics.py`).
   Everything recorded from an activity or the worker process (12 instruments, `observability/app_metrics.py`)
-  is a fastapicommon Tier 3 collector named `llm_workers_*`, served by the ops server's `/metrics`.
+  is a fastapicommon Tier 3 collector named `llm_retrieval_generation_workers_*`, served by the ops server's `/metrics`.
 * **Scrape targets: open decision.** Two endpoints exist: the ops server (`HEALTH_PORT`, 8080, `/metrics`:
   fastapicommon, the activity-side metrics and `platform_*`) and the Temporal runtime (`METRICS_BIND_ADDRESS`,
   9464: SDK telemetry and the 9 workflow-side metrics). Options, for the platform team to choose between
@@ -49,17 +49,17 @@
   histograms end `_seconds`, gauges never end `_total`. A Tier 3 token or cost histogram cannot exist, so
   `tokens_per_section` became the counter `section_tokens_total` (sum per stage and tier) and
   `cost_per_document` is not built (it also has no price source in the worker). The rule applies on
-  Temporal's meter too (the linter checks that endpoint's `llm_workers_*` families), so the history length is
+  Temporal's meter too (the linter checks that endpoint's `llm_retrieval_generation_workers_*` families), so the history length is
   the counter `workflow_history_events_total` (events in the histories of ended workflows; divide by
   `workflow_completed_total` for the mean). An earlier version of this ADR said the rule did not apply there:
   that was wrong.
 * **One metrics identity per process.** fastapicommon checks every Tier 3 name against `<domain>_<service>_`
-  (`llm_workers_`). The engine's own metrics are named `llm_retrieval_generation_*`, so building them under the
+  (`llm_retrieval_generation_workers_`). The engine's own metrics are named `llm_retrieval_generation_*`, so building them under the
   worker's identity raises `ValueError` (pinned by `test_real_engine.py`). `build_rag_engine` therefore passes
   `enable_metrics=False` to the engine: **the engine's own metrics (retrieval stages, verification, cache) are
   off inside the workers**; its logs and traces stay on. Decision for the platform or the engine owner.
   **Update (1 December 2026):** engine 1.2.0 closed this on the engine's side: its metrics take the caller's
-  identity, so under `llm-workers` every one is `llm_workers_*` (pinned by `test_real_engine.py` against engine
+  identity, so under `llm-retrieval-generation-workers` every one is `llm_retrieval_generation_workers_*` (pinned by `test_real_engine.py` against engine
   1.3.1, now in the pinned 1.5.0). Adopting them is still a decision (WOQ-22): it adds about 30 engine series and
   eventcommon's `platform_*` outbox metrics to a worker, and `make metrics-lint` does not yet drive the real
   engine. `build_rag_engine` keeps `enable_metrics=False`.
@@ -85,7 +85,7 @@ run over the real scrape of a worker on a dev server**, not names read in source
 `validate-test.yml`) starts `worker.run`, drives the paths that emit each metric, scrapes `HEALTH_PORT` and
 `METRICS_BIND_ADDRESS`, and runs `fastapicommon-metricslint check` and `check --strict` over each.
 
-**Classification.** Everything is Tier 3 (`llm_workers_<metric>`; the domain `llm` is in the registry's
+**Classification.** Everything is Tier 3 (`llm_retrieval_generation_workers_<metric>`; the domain `llm` is in the registry's
 domain list, and no `llm_*` or `temporal_*` metric is registered). Nothing here has an identical meaning in a
 second domain (no `platform_*`), and the two candidates for a domain-shared `llm_*` name are requests to the
 platform team, not adopted (`docs/observability-registry-requests.md`). No code uses a `platform_*` or
@@ -118,16 +118,16 @@ the engine.
 The three constant labels `domain`, `service`, `environment` come from one function
 (`observability/setup.py::platform_labels`): `init_metrics` stamps them on the ops endpoint and the Temporal
 runtime's `global_tags` stamp them on every series of the 9464 endpoint, so instrumentation cannot omit or
-misspell them (naming rule 8). A real scrape shows them on every `llm_workers_*` and `temporal_*` series.
+misspell them (naming rule 8). A real scrape shows them on every `llm_retrieval_generation_workers_*` and `temporal_*` series.
 No label is an id of a tenant, user, run, section, event or request (OBS-2); the label names are none of the
 registry's prohibited names or suffixes; the registry's `outcome` label is **not** used (see below).
 
 **Not built (each with its reason, none declared), and the name each would get** (`load_shed_steps` is built since 1 December 2026): `runs_suspended` (state
-gauge: no event when the state ends; `llm_workers_runs_suspended`), `runs_awaiting_gate` (same;
-`llm_workers_runs_awaiting_gate`), `tenants_waiting` (same, label `tier`; `llm_workers_tenants_waiting`),
+gauge: no event when the state ends; `llm_retrieval_generation_workers_runs_suspended`), `runs_awaiting_gate` (same;
+`llm_retrieval_generation_workers_runs_awaiting_gate`), `tenants_waiting` (same, label `tier`; `llm_retrieval_generation_workers_tenants_waiting`),
 `cost_per_document` (no
 price source, and a Tier 3 histogram must end `_seconds` or `_bytes`: a counter
-`llm_workers_document_cost_units_total` once a price source exists).
+`llm_retrieval_generation_workers_document_cost_units_total` once a price source exists).
 
 **What the real scrapes showed, and what was changed:**
 
@@ -137,7 +137,7 @@ price source, and a Tier 3 histogram must end `_seconds` or `_bytes`: a counter
   `outcome` must read `result`. Nothing is deployed, so there is no compatibility period.
 * `workflow_history_events` (a histogram not ending `_seconds`) became the counter
   `workflow_history_events_total`.
-* The workflow-side `llm_workers_*` series carried none of `domain`, `service`, `environment`: now set as
+* The workflow-side `llm_retrieval_generation_workers_*` series carried none of `domain`, `service`, `environment`: now set as
   `TelemetryConfig.global_tags` (temporalio 1.37.0 supports it; checked by scrape). The SDK's `service_name`
   label (`temporal-core-sdk`) is also attached by the SDK (`attach_service_name`) and is left alone.
 * `workflow_duration_seconds` records seconds but got the SDK's millisecond-tuned default buckets (50 to
@@ -177,10 +177,10 @@ pins it on the time-skipping server.
 
 **Artefacts the Standard also covers, none written yet** (named, with the metric each would read):
 
-* Dashboards: `llm-workers-overview` (`workflow_started_total`, `workflow_completed_total`,
-  `workflow_duration_seconds`), `llm-workers-sections` (`section_duration_seconds`, `section_outcome_total`,
-  `slot_wait_seconds`), `llm-workers-quota-and-gate` (`quota_suspensions_total`, `gate_expired_total`),
-  `llm-workers-tokens` (`section_tokens_total`, `retried_tokens_total`), `llm-workers-temporal` (the
+* Dashboards: `llm-retrieval-generation-workers-overview` (`workflow_started_total`, `workflow_completed_total`,
+  `workflow_duration_seconds`), `llm-retrieval-generation-workers-sections` (`section_duration_seconds`, `section_outcome_total`,
+  `slot_wait_seconds`), `llm-retrieval-generation-workers-quota-and-gate` (`quota_suspensions_total`, `gate_expired_total`),
+  `llm-retrieval-generation-workers-tokens` (`section_tokens_total`, `retried_tokens_total`), `llm-retrieval-generation-workers-temporal` (the
   `temporal_*` SDK series).
 * Alert rules (LLD §15.4, 17 rows): queue backlog age and schedule-to-start (SDK series); control queue backlog,
   workflow task failures (SDK); unrecorded failures (`unrecorded_failures_total`); run deadline
@@ -188,8 +188,8 @@ pins it on the time-skipping server.
   (`workflow_history_events_total` over `workflow_completed_total`); suspended runs (needs the unbuilt
   `runs_suspended`); gate expiries (`gate_expired_total`); lost signals (`reconcile_recovered_total`); SLO burn;
   the rest read the API service, the outbox, certificates or pod restarts.
-* Recording rules: `llm_workers:section_p95_seconds`, `llm_workers:workflow_history_events_mean`,
-  `llm_workers:section_failure_ratio`.
+* Recording rules: `llm_retrieval_generation_workers:section_p95_seconds`, `llm_retrieval_generation_workers:workflow_history_events_mean`,
+  `llm_retrieval_generation_workers:section_failure_ratio`.
 * SLO definitions (LLD §15.5, four): section completes within 3 minutes at p95
   (`section_duration_seconds`); first progress within 10 seconds (stated at the outbox, not a metric here); a
   queued task waits no longer than 5 minutes (SDK `temporal_*_schedule_to_start_latency`); a document completes

@@ -1,6 +1,6 @@
 # A lost signal
 
-**What you see.** `llm_workers_reconcile_recovered_total` rises: a wait found the answer in the row, not from a signal (an approve, a revise or a resume was lost).
+**What you see.** `llm_retrieval_generation_workers_reconcile_recovered_total` rises: a wait found the answer in the row, not from a signal (an approve, a revise or a resume was lost).
 
 **Check and do.**
 1. Nothing is stuck: a signal is only a hint and every wait re-reads the row on a timer (`WAIT_RECONCILE_SECONDS`, one hour), so the run continues within the hour.

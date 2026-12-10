@@ -3,7 +3,7 @@ requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
-name = "llm-workers-generation"
+name = "llm-retrieval-generation-workers"
 version = "0.1.0"
 description = "Generation and extraction workers: Temporal workflows, activities and the LangGraph section graph"
 requires-python = ">=3.15"
@@ -41,10 +41,10 @@ dev = [
 ]
 
 [project.scripts]
-llm-workers-generation = "llm_workers_generation.worker:main"
+llm-retrieval-generation-workers = "llm_retrieval_generation_workers.worker:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/llm_workers_generation"]
+packages = ["src/llm_retrieval_generation_workers"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -52,5 +52,5 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 timeout = 120
 pythonpath = ["src", "tests"]
-addopts = "-m 'not integration' --cov=llm_workers_generation --cov-report=term-missing"
+addopts = "-m 'not integration' --cov=llm_retrieval_generation_workers --cov-report=term-missing"
 markers = ["integration: needs the Temporal test server (downloaded on first use)"]

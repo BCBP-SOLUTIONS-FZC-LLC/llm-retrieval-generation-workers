@@ -7,7 +7,7 @@
 **Status 2026-12-01, read from the sibling's `origin/main` 7d72479 (engine API 1.3.2, LLD rev 2.170); not yet confirmed by a reply:** A1 (zombie sweep) is built as an alert, with the restart left to a person (W-8; rev 2.165); A2 (regeneration start recovery) and A4 (unknown plan: `require_known_plan`) are built (rev 2.156); A6 has the `LLMOutboxLag` rule, off by default (rev 2.160); E1 is in engine 1.2.0, inside the tag `engine-v1.3.0`; E2 (no default profile for generation: `ProfileUnavailable`, `ProfileVersionNotFound`) is fixed; E7: `MembershipRevoked` and the departments consumer are built (rev 2.168, 2.160). Still open on their side: `membership-rag-q`, the progress forwarder (A5), the `llm-context` call (LLM-9) and the profile body (TE-4). The rows below are the history.
 
 **For:** whoever works on `llm-retrieval-generation` (the engine `rag.engine` and the API service).
-**From:** `llm-workers` (the Worker Pool), 2026-11-27, after its first release merged (workers LLD rev 0.11).
+**From:** `llm-retrieval-generation-workers` (the Worker Pool), 2026-11-27, after its first release merged (workers LLD rev 0.11).
 **What this is:** the workers' side is built and merged. Everything below is what still depends on your side, with the exact evidence, what the workers already did on their side, and what we would like back. Nothing here changes your repository by itself; each item says who decides.
 
 ## Where the workers are
@@ -22,7 +22,7 @@
 ### E1. Metrics identity (engine 1.2.0). Open, blocks turning the engine's metrics on
 `build_engine` registers its metrics as `llm_retrieval_generation_*`. `platform-fastapicommon` allows one metrics identity per process, so inside a worker those names are refused (`ValueError`; pinned by a workers test), and the workers run the engine with metrics off.
 **Confirmed by the engine side:** coded in engine 1.2.0 and **merged (their PR #24, approved on 30 November); only the tag is missing** (on 30 November the latest tag was `engine-v1.1.0`; since 2 December it is `engine-v1.3.2`, which the workers pin).
-**Ask:** `build_engine` takes the caller's identity (the fastapicommon identity must be initialised before it, and the engine then uses the caller's domain and service). For workers that is domain `llm`, service `llm-workers`, so the names become `llm_workers_*` (about 34 families, plus `eventcommon`'s `platform_*` outbox families).
+**Ask:** `build_engine` takes the caller's identity (the fastapicommon identity must be initialised before it, and the engine then uses the caller's domain and service). For workers that is domain `llm`, service `llm-retrieval-generation-workers`, so the names become `llm_retrieval_generation_workers_*` (about 34 families, plus `eventcommon`'s `platform_*` outbox families).
 **What the workers do on receipt:** re-pin, set `enable_metrics=True`, and change two assertions of their metric-lint test and one table in their ADR-0006. Nothing else.
 
 ### E2. `load_pack` hides a Tender outage. Open, found by the real-engine test
@@ -69,7 +69,7 @@ IAM's note (`org-membership-note-to-llm-workers.md`; their code is on branches, 
 * **Next engine tag (name to come from the engine side, probably a minor bump; nothing built, nothing pinned here):** the IAM context scope, the five errors with their checks, the profile transport with the typed `404`/`503`, optional `domain` and `profile_version` request fields, A4 (refuse a missing or unknown plan) and A2 (regeneration-start recovery). A3 and the `TenantDepartmentsChanged` consumer come in the batch after that.
 * **New engine error `ProfileVersionNotFound`** (message `profile_version_not_found`): terminal, no retry, for a pinned profile version Tender cannot find. `ProfileUnavailable` stays the retry. The API keeps `404 PROFILE_VERSION_NOT_FOUND` and `503 PACK_UNAVAILABLE`. The workers map it non-retryable on receipt.
 * **`engine-v1.2.0`** (`ProfileUnavailable`, metrics identity): cut on their side, **not yet pushed**. The engine side will send the confirmed tag once it is on origin. Do not re-pin before.
-**What the workers do:** nothing in code now. The chart carries the ServiceAccount `llm-workers`, the label `app.kubernetes.io/name: llm-workers` on every Deployment and namespace `llm-workers`; the egress list names the three IAM services.
+**What the workers do:** nothing in code now. The chart carries the ServiceAccount `llm-retrieval-generation-workers`, the label `app.kubernetes.io/name: llm-retrieval-generation-workers` on every Deployment and namespace `llm-retrieval-generation-workers`; the egress list names the three IAM services.
 
 ### E5. Stability. Please keep
 Function names and signatures in `engine_api_v1.json`; a removed function stays for at least 60 days (WB-3); a new engine tag for every change the workers must adopt, never a moved tag, and never the orphaned `3b93dac`.
