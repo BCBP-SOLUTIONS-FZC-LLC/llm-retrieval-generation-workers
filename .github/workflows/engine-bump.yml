@@ -17,7 +17,7 @@
 name: Engine bump
 
 "on":
-  # The schedule is off until the workflow has been run once by hand (it never has). The pin is engine-v1.6.0, the
+  # The schedule is off until the workflow has been run once by hand (it never has). The pin is engine-v1.7.0, the
   # newest tag today. Turn the schedule on (cron '17 5 * * 1-5') after that first run.
   workflow_dispatch:
     inputs:

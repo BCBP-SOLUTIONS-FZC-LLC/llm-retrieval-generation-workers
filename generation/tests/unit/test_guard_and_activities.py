@@ -283,6 +283,15 @@ async def test_a_content_integrity_failure_is_not_retried() -> None:
     assert code_for(api, fe.ContentUnavailable()) == (errors.ERR_INTERNAL, False)
 
 
+async def test_a_prompt_screening_failure_is_not_retried() -> None:
+    """Engine 1.7.0: ``ContentCheckFailed`` and ``ProfileInvalid`` are terminal, never a pass."""
+    from llm_workers_generation.activities._guard import code_for
+
+    api = fe.FakeEngineApi(FakeDb())
+    assert code_for(api, fe.ContentCheckFailed("system", "r1")) == (errors.ERR_INTERNAL, True)
+    assert code_for(api, fe.ProfileInvalid()) == (errors.ERR_INTERNAL, True)
+
+
 async def test_a_regeneration_gives_the_refiner_the_established_facts() -> None:
     """Engine 1.6.0: ``refine_instruction`` takes the ``FactView`` ``load_facts`` returns (FC-18)."""
     db, raw = await prepared()

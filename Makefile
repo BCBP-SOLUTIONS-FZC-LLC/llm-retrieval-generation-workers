@@ -130,7 +130,7 @@ record-histories:
 # repository: the engine tag is cloned once into ENGINE_TAG_DIR for its migrations (keep ENGINE_TAG
 # equal to the tag in generation/pyproject.toml). About 6 s once the images are pulled. Not part of
 # `make ci`: it needs Docker.
-ENGINE_TAG     ?= engine-v1.6.0
+ENGINE_TAG     ?= engine-v1.7.0
 ENGINE_TAG_DIR ?= .cache/engine-tag
 .PHONY: engine-tag-clone
 engine-tag-clone:

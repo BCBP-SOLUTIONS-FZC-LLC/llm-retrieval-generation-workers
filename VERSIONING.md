@@ -14,7 +14,7 @@ retrieval-generation = { git = "ssh://git@github.com/BCBP-SOLUTIONS-FZC-LLC/llm-
 ```
 
 - **Target:** an engine release tag (decision H-8 in the LLD). WB-2 requires an exact pin; WB-3 keeps a removed engine function for at least 60 days so a build that started a run still finds it.
-- **Today:** `tag = "engine-v1.6.0"` in `generation/pyproject.toml`: an annotated tag (tag object `7dc2b8a`) that peels to `18cf335`, the merge of the engine's PR #31; `uv.lock` locks `18cf3353`. On top of 1.5.0 (`load_facts`, the FC-12 fix, the checkpoint delete at completion) it adds `refine_instruction` taking the `FactView` that `load_facts` returns (`established_by_section_id`, `superseded_at`), which closes FC-18. Earlier: 1.4.0 (`ContentIntegrityFailure`, `capability`), 1.3.2 (`domain`, `dedicated_queue`, `x-payer`, the IAM and profile errors). Never pin `3b93dac` (the orphaned branch commit). Re-pinned from `engine-v1.5.0` on 2 December 2026. Engine 1.2.0's metrics identity (ADR-0003 gap 6) is in the tag but not adopted (WOQ-22).
+- **Today:** `tag = "engine-v1.7.0"` in `generation/pyproject.toml`: an annotated tag (tag object `b05226d`) that peels to `a7083e8`, the merge of the engine's PR #42; `uv.lock` locks `a7083e88`. On top of 1.6.0 it adds prompt screening in `call_model` (`screen_layers`; the terminal errors `ContentCheckFailed` and `ProfileInvalid`, which the workers map non-retryable) and carries `GenerationSuspended`; it needs `platform-fastapicommon` 0.8, so the workers moved from 0.6 to 0.8 (and `eventcommon` to 0.6.0). On top of 1.5.0 (`load_facts`, the FC-12 fix, the checkpoint delete at completion) it adds `refine_instruction` taking the `FactView` that `load_facts` returns (`established_by_section_id`, `superseded_at`), which closes FC-18. Earlier: 1.4.0 (`ContentIntegrityFailure`, `capability`), 1.3.2 (`domain`, `dedicated_queue`, `x-payer`, the IAM and profile errors). Never pin `3b93dac` (the orphaned branch commit). Re-pinned from `engine-v1.5.0` on 2 December 2026. Engine 1.2.0's metrics identity (ADR-0003 gap 6) is in the tag but not adopted (WOQ-22).
 - **Bumping it** is a reviewed change: `make lock`, then `make arch` (the engine contract test compares the installed engine's snapshot with `generation/tests/contract/engine_api_v1.json`) and `make test-ci`. A scheduled job that opens this pull request when a new engine tag appears (LLD §4.6) is **written** (`.github/workflows/engine-bump.yml`, dispatch-only until it has been run once by hand) and never run.
 - The build id of a Worker Deployment is the image tag and carries the engine tag it pins, so a run keeps the engine version its worker started it on.
 
@@ -113,7 +113,7 @@ Pre-release tags (`v1.1.0-rc.1`, `v1.1.0-beta.1`) match the release trigger and 
 
 | llm-workers | Python | Engine (`rag.engine`) | `temporalio` | LangGraph | Temporal server |
 |---|---|---|---|---|---|
-| Unreleased (`main`) | `>=3.15` (image 3.15.2; developed on 3.15.0) | 1.6.0, pinned by tag `engine-v1.6.0` | `>=1.37,<2` (see `uv.lock`) | `>=1.2,<2` (see `uv.lock`) | Worker Deployments needed: version not yet stated by the platform team (LLD PL-6, open) |
+| Unreleased (`main`) | `>=3.15` (image 3.15.2; developed on 3.15.0) | 1.7.0, pinned by tag `engine-v1.7.0` | `>=1.37,<2` (see `uv.lock`) | `>=1.2,<2` (see `uv.lock`) | Worker Deployments needed: version not yet stated by the platform team (LLD PL-6, open) |
 
 Other pinned tooling: `uv` 0.13.6 (Makefile, CI and the Dockerfile).
 
@@ -123,7 +123,7 @@ Anything marked **Planned** is the intended design, kept here so the process is 
 
 | Item | What it will do | Status |
 |------|-----------------|--------|
-| Engine release tag | `rag.engine` pinned by tag, not commit (H-8) | **Done**: `engine-v1.6.0`, an annotated tag (from `engine-v1.5.0`, 2 December 2026) |
+| Engine release tag | `rag.engine` pinned by tag, not commit (H-8) | **Done**: `engine-v1.7.0`, an annotated tag (from `engine-v1.6.0`, 10 December 2026) |
 | Engine-bump pull request job | Open a PR here when a new engine tag appears, run the contract and replay gates (LLD §4.6) | **Written** (`.github/workflows/engine-bump.yml`, linted with `actionlint`), never run: needs the secret `ENGINE_BUMP_TOKEN` and a first manual run |
 | Engine metrics identity (ADR-0003 gap 6) | `build_engine` takes the caller's metrics identity; then `enable_metrics=True` and a re-pin | Engine side **Done** (1.2.0, in `ee759e0`); adoption here open (WOQ-22); the tag `engine-v1.6.0` carries it |
 | Published image | `ci.yml` pushes `main` images; `release.yml` pushes release images, signed | **Written**, never run |

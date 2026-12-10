@@ -91,6 +91,21 @@ class ContentIntegrityFailure(ContentUnavailable):  # noqa: N818
         EngineError.__init__(self, "content_integrity_failure")
 
 
+class ContentCheckFailed(EngineError):  # noqa: N818
+    """Engine 1.7.0: a prompt layer matched the profile's content policy. Terminal."""
+
+    def __init__(self, layer: str = "", rule: str = "") -> None:
+        super().__init__("content_check_failed")
+        self.layer, self.rule = layer, rule
+
+
+class ProfileInvalid(EngineError):  # noqa: N818
+    """Engine 1.7.0: a content rule of the pinned profile does not compile. Terminal."""
+
+    def __init__(self) -> None:
+        super().__init__("profile_invalid")
+
+
 class IamUnavailable(EngineError):  # noqa: N818
     """IAM could not answer (retry)."""
 
