@@ -4,7 +4,7 @@ This document describes the structure, dependency rules and runtime flows of `ll
 
 `llm-workers` is a **private Python worker service** (`github.com/BCBP-SOLUTIONS-FZC-LLC/llm-workers`, Python 3.15+, Temporal Python SDK, LangGraph) with **no API**: it exposes `/health`, `/live`, `/ready` and Prometheus metrics only. Everything a user can do reaches it through the API service (`llm-retrieval-generation`), which validates the request, saves a run row and starts or signals a Temporal workflow. This service executes the workflow and writes its results into the same database the API service reads.
 
-It is the generation and extraction deployment of the Worker Pool, one of four planned deployables of the LLM subsystem (HLD §5, MD-03): Ingestion, Retrieval & Generation, **Worker Pool** (this repo) and Model Gateway. Ingestion's workers are a separate deployment (LLD D-4, I-1); only the generation deployment exists here.
+It is the generation and extraction deployment of the Worker Pool, one of four planned deployables of the LLM subsystem (HLD §5, MD-03): Ingestion, Retrieval & Generation, **Worker Pool** (this repo) and Model Gateway. Ingestion's workers get their own repository and deployment (LLD D-4, I-1: TL decision, reported by the Ingestion owner on 9 December 2026, not yet written down); this repository serves Retrieval & Generation only.
 
 **Does not own:** API routes, admission and validation (API service); the schema and migrations (API service); the reusable building blocks and every table write (`rag.engine`, imported as a pinned package); ingestion and re-index workflows (Ingestion); model routing, credentials, residency and quota accounting (Model Gateway); the Temporal cluster (Workflow Engine team); users, tenants and roles (IAM).
 
@@ -56,7 +56,7 @@ deploy/                          helm/ (one Deployment per queue)
 docs/                            LLD, ADRs, module map, traceability
 ```
 
-`ingestion/` is not present; the workspace is laid out so the Ingestion deployment can join with its own settings.
+The Ingestion workers are not in this repository (they have their own, LLD D-4); the workspace has one member, `generation`.
 
 ## Layer rules
 
@@ -89,7 +89,7 @@ One worker process polls **one work queue** (kind and tier) and runs both workfl
 
 The reusable work (search, prompt, draft, verify, every table write) is `rag.engine`, versioned and pinned. This repo owns the workflows, the section graph, the orchestration activities and the wrappers. The activities call the engine only through the allowed functions (LLD §4.2). Errors cross the boundary as typed engine errors and are translated **once**, in `activities/_guard.py`: `RunGone`, `RunTerminal` and `QuotaRefused` become result flags; everything else becomes `ApplicationError(type, fixed message)` with no details and no chaining.
 
-**Engine 1.1.0** closed ADR-0003 gaps 1 to 5 (the pin is now the tag `engine-v1.5.0`, engine 1.5.0, which also carries the IAM and profile errors, `domain`, `x-payer`, `load_facts`, `ContentIntegrityFailure` and the FC-12 fix): the pack's `outline_skeletons` and `fact_keys` (an assumed Tender contract), `load_section_text` (a read failure is `ContentUnavailable`, retryable and bounded), the exported prompt, evidence and verification types, and `fail_run` from `pending`, `outline_building` and `suspended`. **Gap 6** (the engine's metrics identity) is closed in the engine from 1.2.0; adopting it here is open (WOQ-22), so the engine's own metrics are off in a worker. See [`docs/adr/0003-engine-api-gaps.md`](docs/adr/0003-engine-api-gaps.md).
+**Engine 1.1.0** closed ADR-0003 gaps 1 to 5 (the pin is now the tag `engine-v1.6.0`, engine 1.6.0, which also carries the IAM and profile errors, `domain`, `x-payer`, `load_facts` and a refiner that takes it, `ContentIntegrityFailure` and the FC-12 fix): the pack's `outline_skeletons` and `fact_keys` (an assumed Tender contract), `load_section_text` (a read failure is `ContentUnavailable`, retryable and bounded), the exported prompt, evidence and verification types, and `fail_run` from `pending`, `outline_building` and `suspended`. **Gap 6** (the engine's metrics identity) is closed in the engine from 1.2.0; adopting it here is open (WOQ-22), so the engine's own metrics are off in a worker. See [`docs/adr/0003-engine-api-gaps.md`](docs/adr/0003-engine-api-gaps.md).
 
 ## Workflows
 

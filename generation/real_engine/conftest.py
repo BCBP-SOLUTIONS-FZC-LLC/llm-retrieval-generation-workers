@@ -106,7 +106,7 @@ async def stack() -> AsyncIterator[Stack]:
     try:
         with (
             infra.container(
-                "postgres:18", 5432, "POSTGRES_USER=test", "POSTGRES_PASSWORD=test"
+                "postgres:19-alpine", 5432, "POSTGRES_USER=test", "POSTGRES_PASSWORD=test"
             ) as (host, pg_port),
             infra.container(
                 "floci/floci:2.1.0-compat",

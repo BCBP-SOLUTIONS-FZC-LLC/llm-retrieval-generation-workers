@@ -104,7 +104,7 @@ Do not weaken or delete these without a design discussion:
 - `unit/test_architecture.py`: WD-1..WD-7 and WB-1.
 - `security/test_no_content_in_history.py`: nothing readable in history, failures, signals or logs.
 - `replay/test_replay.py`, including `test_a_nondeterministic_change_is_caught`.
-- `unit/test_engine_contract.py` and `unit/test_real_engine.py`: the engine boundary against the installed engine (1.5.0, `engine-v1.5.0`): the shape snapshot, the pack fields, the exported types, the `failed` edges and gap 6 (the engine's metrics are refused under the workers' identity: when that test starts failing, engine 1.2.0 was adopted, so update ADR-0003 and the metrics switch).
+- `unit/test_engine_contract.py` and `unit/test_real_engine.py`: the engine boundary against the installed engine (1.6.0, `engine-v1.6.0`): the shape snapshot, the pack fields, the exported types, the `failed` edges and gap 6 (the engine's metrics are refused under the workers' identity: when that test starts failing, engine 1.2.0 was adopted, so update ADR-0003 and the metrics switch).
 - `real_engine/` (`make real-engine-test`): the adapter on real Postgres (RLS as a non-superuser, `fail_run` edges, the text round trip through S3, `ContentUnavailable`, tenant isolation), every engine write and its idempotency (`test_writes_...`), the workflow and the freeze pause through Temporal (`test_workflow_...`) and a whole document (`test_document_...`; only the drafting model call and verification are stand-ins; Qdrant, the corpus and the Gateway's HTTP side are seeded or stubbed). Do not replace its stores with doubles.
 - `workflow/test_generation_flow.py::test_cancel_during_stage_2...`: a cancelled run is never written and its slots are freed.
 

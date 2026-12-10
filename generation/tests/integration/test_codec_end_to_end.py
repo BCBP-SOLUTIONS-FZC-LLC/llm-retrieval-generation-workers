@@ -27,3 +27,19 @@ async def test_run_completes_with_encrypting_converter_and_history_is_opaque() -
             assert not history_contains(h, raw["artefact_id"].replace("-", ""), decode=True)
         text = histories[0].to_json()
         assert "encryption-key-id" in text
+
+
+async def test_regime_and_structure_are_person_set_text_and_stay_unreadable_in_history() -> None:
+    """FC-14: they ride the run input as free text (up to 256 characters), so the payload codec is
+    the control (ADR-0006): without the key the words are in no event, in clear or base64."""
+    keys = StaticKeyProvider({"k1": b"k" * 32}, "k1")
+    words = {"regime": "REGIME-WORDS-7f3a", "structure": "STRUCTURE-WORDS-9c1d"}
+    async with stack(FakeDb(), converter=build_data_converter(keys)) as s:
+        raw = make_input(outline_gate=False, **words)
+        handle = await s.client.start_workflow(
+            "GenerationWorkflow", raw, id=raw["artefact_id"], task_queue="llm-generation"
+        )
+        assert (await handle.result())["status"] == "complete"
+        for h in await family(s.client, handle, raw["tenant_id"]):
+            for text in words.values():
+                assert not history_contains(h, text, decode=True)

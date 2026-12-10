@@ -124,13 +124,13 @@ replay:
 record-histories:
 	PYTHONPATH=$(GEN)/src:$(GEN)/tests:$(GEN)/tests/fakes $(PY) $(GEN)/tests/replay/record.py
 
-# The workers' adapter and activities against the REAL rag.engine on throwaway Postgres 18, an S3
+# The workers' adapter and activities against the REAL rag.engine on throwaway Postgres 19 (the floor is 18, for `uuidv7()`), an S3
 # emulator (floci) and Valkey, each started by the test through the docker CLI (random localhost
 # ports, removed afterwards; nothing shared is touched). Needs Docker and read access to the engine
 # repository: the engine tag is cloned once into ENGINE_TAG_DIR for its migrations (keep ENGINE_TAG
 # equal to the tag in generation/pyproject.toml). About 6 s once the images are pulled. Not part of
 # `make ci`: it needs Docker.
-ENGINE_TAG     ?= engine-v1.5.0
+ENGINE_TAG     ?= engine-v1.6.0
 ENGINE_TAG_DIR ?= .cache/engine-tag
 .PHONY: engine-tag-clone
 engine-tag-clone:
