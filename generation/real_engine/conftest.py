@@ -98,7 +98,7 @@ async def stack() -> AsyncIterator[Stack]:
         infra.docker("info")
     except Exception as exc:  # noqa: BLE001
         pytest.skip(f"Docker unavailable: {exc}")
-    from llm_workers_generation.activities.engine_api import build_rag_engine
+    from llm_retrieval_generation_workers.activities.engine_api import build_rag_engine
 
     tender = infra.TenderStub(infra.pack_document(CAPABILITY))
     gateway = infra.GatewayStub()
@@ -192,7 +192,7 @@ async def scoped_api(stack: Stack, iam: infra.IamStub) -> AsyncIterator[Any]:
     ``stack.api`` leaves IAM unreachable (several tests rely on it); here scope resolution and retrieval run
     for real, so the engine is built again with ``IAM_BASE_URL`` set. Same databases, same builder.
     """
-    from llm_workers_generation.activities.engine_api import build_rag_engine
+    from llm_retrieval_generation_workers.activities.engine_api import build_rag_engine
 
     patch = pytest.MonkeyPatch()
     patch.setenv("IAM_BASE_URL", iam.url)

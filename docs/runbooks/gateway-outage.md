@@ -1,6 +1,6 @@
 # A Model Gateway outage
 
-**What you see.** `write_section` and the model steps fail with `InferenceUnavailable` (`llm_workers_activity_failures_total{error_type="InferenceUnavailable"}` rising); sections end `failed`.
+**What you see.** `write_section` and the model steps fail with `InferenceUnavailable` (`llm_retrieval_generation_workers_activity_failures_total{error_type="InferenceUnavailable"}` rising); sections end `failed`.
 
 **Check and do.**
 1. Each activity retries (3 attempts, backing off). A short outage is absorbed.

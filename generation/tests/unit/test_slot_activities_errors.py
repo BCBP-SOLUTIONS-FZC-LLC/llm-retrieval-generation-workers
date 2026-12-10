@@ -1,8 +1,8 @@
 """The slot activities never let a client error (it names the workflow id, so a tenant id) leave."""
 
 import pytest
-from llm_workers_generation.activities.slots import SlotActivities
-from llm_workers_generation.types import SlotAcquire
+from llm_retrieval_generation_workers.activities.slots import SlotActivities
+from llm_retrieval_generation_workers.types import SlotAcquire
 from temporalio.exceptions import ApplicationError
 
 TENANT = "tenant-secret-1"

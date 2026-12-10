@@ -1,7 +1,10 @@
 import pytest
 from cryptography.exceptions import InvalidTag
-from llm_workers_generation.codec.failure import build_data_converter
-from llm_workers_generation.codec.payload_codec import AesGcmPayloadCodec, StaticKeyProvider
+from llm_retrieval_generation_workers.codec.failure import build_data_converter
+from llm_retrieval_generation_workers.codec.payload_codec import (
+    AesGcmPayloadCodec,
+    StaticKeyProvider,
+)
 from temporalio.api.common.v1 import Payload
 from temporalio.converter import DefaultFailureConverterWithEncodedAttributes
 

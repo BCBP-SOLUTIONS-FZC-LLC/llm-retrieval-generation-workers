@@ -1,6 +1,6 @@
 ---
 name: pr-check
-description: Run the full pre-PR gate set for llm-workers and report pass/fail per gate.
+description: Run the full pre-PR gate set for llm-retrieval-generation-workers and report pass/fail per gate.
 disable-model-invocation: true
 ---
 Run from the repo root and report each gate's result. Stop and show the output of the first real failure.

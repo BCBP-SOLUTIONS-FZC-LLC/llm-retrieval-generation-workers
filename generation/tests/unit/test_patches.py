@@ -1,5 +1,5 @@
-from llm_workers_generation.versioning.deployment import deployment_config
-from llm_workers_generation.versioning.patches import PATCHES, retention_days
+from llm_retrieval_generation_workers.versioning.deployment import deployment_config
+from llm_retrieval_generation_workers.versioning.patches import PATCHES, retention_days
 
 
 def test_retention_covers_gate_suspension_and_run() -> None:
@@ -18,7 +18,7 @@ def test_deployment_is_named_for_the_queue_and_pinned_by_default() -> None:
 
 
 def test_workflow_versioning_behaviours() -> None:
-    from llm_workers_generation.workflows import (
+    from llm_retrieval_generation_workers.workflows import (
         ExtractionWorkflow,
         GenerationWorkflow,
         SectionWorkflow,

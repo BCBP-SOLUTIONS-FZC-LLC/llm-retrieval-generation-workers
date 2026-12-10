@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 from fake_engine import FakeDb
 from harness import local_stack, slots, stack
+from llm_retrieval_generation_workers import tuning
 from temporalio.client import WorkflowFailureError  # noqa: F401
 
 
@@ -106,17 +107,22 @@ async def test_duplicate_and_stale_signals_are_ignored() -> None:
 async def test_cancel_during_stage2_writes_nothing_onto_the_run_and_frees_the_slots() -> None:
     """LLD §18.7 "cancel during stage 2", with a duplicate cancel (WG-3)."""
     skeleton = [("0", "intro", True)] + [(str(i), "scope", False) for i in range(1, 9)]
-    db = FakeDb(skeleton=skeleton, call_delay=0.4)
+    # Cancel only once every child of the first wave has its model call in flight (and the calls are
+    # long, 3 s). A cancel that reaches a child just after it scheduled its call, before a worker took
+    # it, is rejected by the time-skipping server (ACTIVITY_UNKNOWN) and the child's workflow task
+    # never completes: this test hung about 1 run in 15 under load that way (the same server
+    # behaviour test_cancel_race.py avoids by using the real clock).
+    db = FakeDb(skeleton=skeleton, call_delay=3.0)
     async with stack(db) as s:
         handle, raw = await s.start(outline_gate=False)
         async with asyncio.timeout(20):
-            while not (db.stage == "stage2" and db.active >= 2):
-                await asyncio.sleep(0.02)
+            while not (db.stage == "stage2" and db.active >= tuning.FANOUT_MAX_PER_DOCUMENT):
+                await asyncio.sleep(0.02)  # every child of the first wave has its call in flight
         await s.cancel(handle)  # the API wrote `cancelled`, then signals
         await handle.signal("cancel", {"reason": "duplicate"})  # a duplicate is a no-op
         assert (await handle.result())["status"] == "cancelled"
         saved = db.count("save_section")
-        await asyncio.sleep(1.2)  # in-flight activities finish their model calls...
+        await asyncio.sleep(3.6)  # in-flight activities finish their model calls...
         assert (
             db.count("save_section") == saved
         )  # ...and write nothing onto the cancelled run (WB-6)

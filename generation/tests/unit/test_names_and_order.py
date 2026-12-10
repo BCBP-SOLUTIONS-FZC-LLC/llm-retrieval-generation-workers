@@ -5,9 +5,9 @@ import asyncio
 import pytest
 from fake_engine import FakeDb, FakeEngineApi, make_input
 from llm_models import workers as w
-from llm_workers_generation.activities.generation import GenerationActivities
-from llm_workers_generation.types import FactsRequest, RunRequest
-from llm_workers_generation.workflows import (
+from llm_retrieval_generation_workers.activities.generation import GenerationActivities
+from llm_retrieval_generation_workers.types import FactsRequest, RunRequest
+from llm_retrieval_generation_workers.workflows import (
     ExtractionWorkflow,
     GenerationWorkflow,
     SectionWorkflow,

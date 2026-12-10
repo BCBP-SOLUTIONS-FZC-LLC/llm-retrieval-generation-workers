@@ -8,7 +8,7 @@ import pytest
 from fake_engine import FakeDb, make_input
 from harness import stack
 from history import family
-from llm_workers_generation.versioning.replay import replay_directory, replay_histories
+from llm_retrieval_generation_workers.versioning.replay import replay_directory, replay_histories
 from temporalio import workflow
 from temporalio.worker import Replayer
 

@@ -17,11 +17,11 @@ from uuid import UUID, uuid4
 import pytest
 import pytest_asyncio
 from conftest import PRINCIPAL, Stack
-from llm_workers_generation.activities.build import build_activities
-from llm_workers_generation.activities.engine_api import RagEngineApi
-from llm_workers_generation.queues import control_queue
-from llm_workers_generation.versioning.deployment import deployment_config
-from llm_workers_generation.workflows import WORKFLOWS
+from llm_retrieval_generation_workers.activities.build import build_activities
+from llm_retrieval_generation_workers.activities.engine_api import RagEngineApi
+from llm_retrieval_generation_workers.queues import control_queue
+from llm_retrieval_generation_workers.versioning.deployment import deployment_config
+from llm_retrieval_generation_workers.workflows import WORKFLOWS
 from rag.domain.workflows.input import ScopeSeed, WorkflowInput
 from seeding import seed_corpus
 from temporalio.client import Client

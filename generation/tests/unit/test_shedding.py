@@ -5,12 +5,12 @@ import asyncio
 import inspect
 
 import pytest
-from llm_workers_generation import shedding, worker
-from llm_workers_generation.activities import generation
-from llm_workers_generation.activities._guard import GATEWAY_ACTIVITIES
-from llm_workers_generation.config import Settings
-from llm_workers_generation.queues import Kind, Tier
-from llm_workers_generation.shedding import LoadShedder, SheddingSlotSupplier
+from llm_retrieval_generation_workers import shedding, worker
+from llm_retrieval_generation_workers.activities import generation
+from llm_retrieval_generation_workers.activities._guard import GATEWAY_ACTIVITIES
+from llm_retrieval_generation_workers.config import Settings
+from llm_retrieval_generation_workers.queues import Kind, Tier
+from llm_retrieval_generation_workers.shedding import LoadShedder, SheddingSlotSupplier
 
 WINDOW = 300
 

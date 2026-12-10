@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: Report a defect in llm-workers (a workflow, an activity, the section graph, the codec, deployment)
+about: Report a defect in llm-retrieval-generation-workers (a workflow, an activity, the section graph, the codec, deployment)
 title: '[BUG] '
 labels: bug
 assignees: ''
@@ -10,7 +10,7 @@ assignees: ''
 A clear description of the bug.
 
 ## Service version
-`github.com/BCBP-SOLUTIONS-FZC-LLC/llm-workers` — tag / commit SHA, and the image tag / Worker Deployment build id:
+`github.com/BCBP-SOLUTIONS-FZC-LLC/llm-retrieval-generation-workers` — tag / commit SHA, and the image tag / Worker Deployment build id:
 
 ## Python version and engine version
 `python --version`, and the pinned `retrieval-generation` ref in `generation/pyproject.toml`

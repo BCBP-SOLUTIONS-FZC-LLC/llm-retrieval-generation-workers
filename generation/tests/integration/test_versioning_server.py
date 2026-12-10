@@ -4,8 +4,8 @@ import uuid
 
 import pytest
 from harness import make_current
-from llm_workers_generation.versioning.deployment import deployment_config
-from llm_workers_generation.workflows import (
+from llm_retrieval_generation_workers.versioning.deployment import deployment_config
+from llm_retrieval_generation_workers.workflows import (
     ExtractionWorkflow,
     GenerationWorkflow,
     SectionWorkflow,

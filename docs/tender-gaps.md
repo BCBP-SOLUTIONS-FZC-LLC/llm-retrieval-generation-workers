@@ -1,6 +1,6 @@
 # What the LLM Worker Pool needs from Tender: status after Tender's reply of 27 November 2026
 
-**For:** the Tender team. **From:** the `llm-workers` repository (the Worker Pool that generates tender documents).
+**For:** the Tender team. **From:** the `llm-retrieval-generation-workers` repository (the Worker Pool that generates tender documents).
 **Date:** 2026-11-27, updated after Tender's reply (Tender HLD v0.11).
 **Status words:** *Closed* (settled, nothing to do), *Open* (a question is waiting).
 
@@ -47,11 +47,11 @@ Tender HLD v0.12 settles the route, the twenty top-level fields, the pinned and 
 
 ### B. Your two asks of us
 * **Ask 1: a fallback to the default profile must be a retryable error for generation, or the engine must raise.** We agree, and we are not working around it in the workers. The change belongs in the engine (`llm-retrieval-generation`): it returns the default profile today and also retries a `404`. We have passed your statement on, because it settles the error design: `503` retryable, `404` not. Until it is done, a run whose profile cannot be read fails closed.
-* **Ask 2: the namespace and ServiceAccount.** Today the chart's defaults are namespace `llm-workers` and ServiceAccount `llm-workers`. They are **provisional** until Platform sets the final names (open items PL-3 and PL-4); we will send the final ones as soon as they are fixed so the Domain Profile Service and IAM can admit them.
+* **Ask 2: the namespace and ServiceAccount.** Today the chart's defaults are namespace `llm-retrieval-generation-workers` and ServiceAccount `llm-retrieval-generation-workers`. They are **provisional** until Platform sets the final names (open items PL-3 and PL-4); we will send the final ones as soon as they are fixed so the Domain Profile Service and IAM can admit them.
 
 ### C. Open on others (for your information)
 * **Platform:** the namespace admission to the Domain Profile Service.
 * **IAM:** answered on 29 November: workers are admitted as `llm-system` on three read routes (memberships, the access check, `llm-context`). Their code is not merged or deployed yet.
 
 ## Where this comes from in the repository
-`docs/worker-pool-questions-for-teams.md` (the Tender section and the closed table), `docs/lld/llm-lld-workers-service.md` (§6, §9, §11, §20), `docs/adr/0003-engine-api-gaps.md` (the engine and the profile call), `generation/src/llm_workers_generation/activities/engine_api.py`.
+`docs/worker-pool-questions-for-teams.md` (the Tender section and the closed table), `docs/lld/llm-lld-workers-service.md` (§6, §9, §11, §20), `docs/adr/0003-engine-api-gaps.md` (the engine and the profile call), `generation/src/llm_retrieval_generation_workers/activities/engine_api.py`.

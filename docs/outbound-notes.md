@@ -12,7 +12,7 @@ One note per team, only what is still open. The finding numbers (FC-n) are in `w
 
 **3. `CONTENT_CHECK_FAILED` (FC-10, Tender LLM-8).** `translate` leaves it untyped, so the workers retry it three times and fail the section `internal`. Only if Tender needs it told apart mid-run: a typed error and a failure reason (a migration).
 
-**4. Provision `PRINCIPAL_HASH_SALT`** in `llm-workers-secrets`, equal to the API pods' value, or old and new refinement rows stop sharing a cohort.
+**4. Provision `PRINCIPAL_HASH_SALT`** in `llm-retrieval-generation-workers-secrets`, equal to the API pods' value, or old and new refinement rows stop sharing a cohort.
 
 ## API service
 

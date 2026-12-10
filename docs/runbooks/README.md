@@ -14,13 +14,13 @@ Rules that hold in all of them: the run's row is the truth and a signal is only 
 | [A database outage](database-outage.md) | `Internal` and `StoreUnwritable` activity failures rise |
 | [A lost workflow (the run's row says running, no workflow exists)](lost-workflow.md) | A run is `generating` or `suspended`, but Temporal has no open workflow for it |
 | [A quiet async run](quiet-async-run.md) | An asynchronous run shows no progress for longer than `QUIET_ASYNC_RUN_SECONDS` |
-| [A lost signal](lost-signal.md) | `llm_workers_reconcile_recovered_total` rises: a wait found the answer in the row, not fro |
+| [A lost signal](lost-signal.md) | `llm_retrieval_generation_workers_reconcile_recovered_total` rises: a wait found the answer in the row, not fro |
 | [A worker rollout](worker-rollout.md) | A new worker build goes out |
 | [A worker rollback](worker-rollback.md) | A new worker build misbehaves |
 | [A strict-residency capacity shortage](strict-residency-capacity.md) | Strict-tier runs fail or wait with `residency_capacity`: no capacity in the tenant's regio |
 | [A purge during a run](purge-during-a-run.md) | A tender or tenant is purged while its run is live. |
 | [A tenant freeze](tenant-freeze.md) | A tenant is frozen |
-| [The poison-section breaker](poison-section-breaker.md) | `llm_workers_poison_breaker_total` rises: most ended sections of a document failed with th |
+| [The poison-section breaker](poison-section-breaker.md) | `llm_retrieval_generation_workers_poison_breaker_total` rises: most ended sections of a document failed with th |
 | [An expiring Temporal client certificate](expiring-temporal-certificate.md) | Fewer than 14 days to the expiry of the worker's client certificate. |
 | [A payload-codec key rotation](payload-codec-key-rotation.md) | The key that encrypts what is written to Temporal history must be replaced. |
 | [The disaster-recovery drill](disaster-recovery-drill.md) | Proving that live runs are recovered from their rows after a Temporal or database loss (never run) |
@@ -31,7 +31,7 @@ Rules that hold in all of them: the run's row is the truth and a signal is only 
 
 The rest of the LLD's alert list is **not** in the chart, for these reasons:
 
-* **Workflow history above 10,000 events:** `llm_workers_workflow_history_events_total` is a counter over ended workflows, so it cannot say that one workflow is long.
+* **Workflow history above 10,000 events:** `llm_retrieval_generation_workers_workflow_history_events_total` is a counter over ended workflows, so it cannot say that one workflow is long.
 * **Suspended runs over 20 for 24 hours:** the metric is not built (no truthful event).
 * **Quiet async runs:** the API service's sweep.
 * **Outbox age:** the API's `LLMOutboxLag` rule.

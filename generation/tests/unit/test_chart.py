@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-CHART = Path(__file__).resolve().parents[3] / "deploy" / "helm" / "llm-workers"
+CHART = Path(__file__).resolve().parents[3] / "deploy" / "helm" / "llm-retrieval-generation-workers"
 BASE = ["--set", "temporal.address=t:7233", "--set", "temporal.namespace=llm-generation-dev"]
 
 pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="helm is not installed")
@@ -24,7 +24,10 @@ def test_a_pod_gets_the_codec_key_settings_requires_outside_dev() -> None:
     doc = render("--set", "codecKey.keyId=k1")
     assert '{ name: PAYLOAD_CODEC_KEY_ID, value: "k1" }' in doc
     assert '{ name: PAYLOAD_CODEC_KEY_PATH, value: "/var/run/codec/k1" }' in doc
-    assert "mountPath: /var/run/codec" in doc and "secretName: llm-workers-codec-key" in doc
+    assert (
+        "mountPath: /var/run/codec" in doc
+        and "secretName: llm-retrieval-generation-workers-codec-key" in doc
+    )
 
 
 def test_the_chart_refuses_to_render_without_a_codec_key_id() -> None:
@@ -40,5 +43,12 @@ def test_the_chart_refuses_to_render_without_a_codec_key_id() -> None:
 def test_a_single_replica_queue_has_no_disruption_budget() -> None:
     doc = render("--set", "codecKey.keyId=k1")
     budgets = [d for d in doc.split("\n---\n") if "kind: PodDisruptionBudget" in d]
-    names = {m for d in budgets for m in re.findall(r"name: (llm-workers-[a-z-]+),", d)}
-    assert names == {"llm-workers-llm-generation", "llm-workers-llm-extraction"}, names
+    names = {
+        m
+        for d in budgets
+        for m in re.findall(r"name: (llm-retrieval-generation-workers-[a-z-]+),", d)
+    }
+    assert names == {
+        "llm-retrieval-generation-workers-llm-generation",
+        "llm-retrieval-generation-workers-llm-extraction",
+    }, names

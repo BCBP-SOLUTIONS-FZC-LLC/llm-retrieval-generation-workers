@@ -6,15 +6,15 @@ from pathlib import Path
 
 import pytest
 
-SRC = Path(__file__).parents[2] / "src" / "llm_workers_generation"
+SRC = Path(__file__).parents[2] / "src" / "llm_retrieval_generation_workers"
 
 SANDBOX_SAFE_OWN = (
-    "llm_workers_generation.types",
-    "llm_workers_generation.tuning",
-    "llm_workers_generation.errors",
-    "llm_workers_generation.queues",
-    "llm_workers_generation.observability.metrics",
-    "llm_workers_generation.workflows",
+    "llm_retrieval_generation_workers.types",
+    "llm_retrieval_generation_workers.tuning",
+    "llm_retrieval_generation_workers.errors",
+    "llm_retrieval_generation_workers.queues",
+    "llm_retrieval_generation_workers.observability.metrics",
+    "llm_retrieval_generation_workers.workflows",
 )
 # Rule 2: no worker code touches a database. Pools exist only through rag.engine.bootstrap.build_engine.
 DB_DRIVERS = (
@@ -61,7 +61,7 @@ def test_wd1_workflows_import_only_stdlib_temporal_and_plain_types() -> None:
                 or top == "temporalio"
                 or mod.startswith("llm_models")
                 or mod == "__future__"
-                or mod == "llm_workers_generation"
+                or mod == "llm_retrieval_generation_workers"
                 or mod.startswith(SANDBOX_SAFE_OWN)
             )
             assert ok, f"{f.name} imports {mod}"
@@ -100,7 +100,7 @@ def test_wd4_engine_never_imports_this_package() -> None:
     if not sibling.exists():
         pytest.skip("the sibling repository is not checked out next to this one (rule WD-4 is E)")
     for f in sibling.rglob("*.py"):
-        assert not any(m.startswith("llm_workers") for m in imports(f))
+        assert not any(m.startswith("llm_retrieval_generation_workers") for m in imports(f))
         assert "temporalio" not in imports(f) and not any(
             m.startswith("temporalio") for m in imports(f)
         )  # WB-7
@@ -134,7 +134,7 @@ def test_rule1_workflow_side_metrics_module_stays_sandbox_safe() -> None:
     """
     for mod in imports(SRC / "observability" / "metrics.py"):
         top = mod.split(".")[0]
-        assert top in STDLIB or top in ("temporalio", "llm_workers_generation"), mod
+        assert top in STDLIB or top in ("temporalio", "llm_retrieval_generation_workers"), mod
 
 
 def test_rule1_activity_side_metrics_are_not_imported_by_workflows() -> None:
@@ -178,7 +178,7 @@ def test_rule3_no_worker_code_names_events_the_outbox_or_dedup() -> None:
 
 def test_the_blocked_import_lists_agree() -> None:
     """``_guard._STORE_MODULES`` classifies store exceptions; every one of them must also be blocked."""
-    from llm_workers_generation.activities._guard import _STORE_MODULES
+    from llm_retrieval_generation_workers.activities._guard import _STORE_MODULES
 
     assert set(_STORE_MODULES) <= set(FORBIDDEN_CLIENTS)
     assert len(set(FORBIDDEN_CLIENTS)) == len(FORBIDDEN_CLIENTS)  # no entry twice

@@ -1,7 +1,7 @@
 # Requests to the platform observability registry (draft, not adopted)
 
 Status: **draft for the platform team**. Nothing here is adopted and no metric name in the code has changed:
-the workers still emit their own Tier 3 `llm_workers_*` names. A shared name is used only after the registry
+the workers still emit their own Tier 3 `llm_retrieval_generation_workers_*` names. A shared name is used only after the registry
 owners ratify it. Source for the sibling side (read-only): `llm-retrieval-generation`,
 `src/rag/infrastructure/observability/workflow_metrics.py` and `generation_metrics.py`, whose metrics are all
 `llm_retrieval_generation_*` (Tier 3). The decision tree puts a metric with the same meaning in two services of
@@ -27,7 +27,7 @@ Not candidates: `workflow_start_total` (the sibling counts start requests by out
 | Required labels | `service`, `environment` (and the constant `domain`); no others |
 | Allowed values | none beyond the constant labels |
 | Aggregation | `sum by (environment) (rate(llm_scope_revoked_total[5m]))`; per `service` to see which side ended the run; never per tenant (no tenant label) |
-| Emitting services | `llm-retrieval-generation` (today `llm_retrieval_generation_scope_revoked_async_total`, no labels) and `llm-workers` (today `llm_workers_scope_revoked_total`, no labels) |
+| Emitting services | `llm-retrieval-generation` (today `llm_retrieval_generation_scope_revoked_async_total`, no labels) and `llm-retrieval-generation-workers` (today `llm_retrieval_generation_workers_scope_revoked_total`, no labels) |
 
 ## Request 2: `llm_tokens_total`
 
@@ -40,7 +40,7 @@ Not candidates: `workflow_start_total` (the sibling counts start requests by out
 | Proposed extra labels | `task_class` (a bounded enum of model task classes) and `capability` (the pack's capability). The sibling also has `model_profile`, and the workers have `stage` and `tier`: those stay service-specific, so the question is whether they become approved labels of the shared metric or the two services keep their own names |
 | Allowed values | `task_class`: the Gateway's task classes; `capability`: the pack capabilities (bounded by the packs). To be defined by the registry owners |
 | Aggregation | `sum by (environment, capability) (rate(llm_tokens_total[5m]))`; a rate of tokens is a cost proxy, never priced here |
-| Emitting services | `llm-retrieval-generation` (today `llm_retrieval_generation_tokens_total{task_class,model_profile,capability}`) and `llm-workers` (today `llm_workers_section_tokens_total{stage,tier}`) |
+| Emitting services | `llm-retrieval-generation` (today `llm_retrieval_generation_tokens_total{task_class,model_profile,capability}`) and `llm-retrieval-generation-workers` (today `llm_retrieval_generation_workers_section_tokens_total{stage,tier}`) |
 
 The workers' `retried_tokens_total` (tokens of an attempt that was repeated) is unique to the workers and stays
 Tier 3.

@@ -6,9 +6,9 @@ from uuid import uuid4
 
 from fake_engine import FakeDb
 from harness import slots, stack
-from llm_workers_generation import tuning
-from llm_workers_generation.types import SlotRequest
-from llm_workers_generation.workflows import TenantSlots
+from llm_retrieval_generation_workers import tuning
+from llm_retrieval_generation_workers.types import SlotRequest
+from llm_retrieval_generation_workers.workflows import TenantSlots
 
 
 async def test_extraction_completes() -> None:

@@ -59,7 +59,7 @@ jobs:
       - name: Install dependencies (uv sync from uv.lock)
         env:
           GO_PRIVATE_TOKEN: ${{ secrets.GO_PRIVATE_TOKEN }}
-        run: uv sync --locked --package llm-workers-generation --group dev
+        run: uv sync --locked --package llm-retrieval-generation-workers --group dev
 
       # WV-3: recorded workflow histories still replay.
       - name: Replay

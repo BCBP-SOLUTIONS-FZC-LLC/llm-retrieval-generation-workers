@@ -1,6 +1,6 @@
 # What the Worker Pool needs from Retrieval and Generation (API service and engine)
 
-From `llm-workers`, 2 December 2026. Read against your `origin/main` 7d72479 (engine API 1.3.2, LLD rev 2.170) and your branch `feat/completion-pass-*` at 5f55e2b (engine 1.4.0, LLD rev 2.179). Everything here was read from your code and documents; where I could not verify it, it says so. Finding numbers (FC-n) are in `docs/worker-pool-questions-for-teams.md`.
+From `llm-retrieval-generation-workers`, 2 December 2026. Read against your `origin/main` 7d72479 (engine API 1.3.2, LLD rev 2.170) and your branch `feat/completion-pass-*` at 5f55e2b (engine 1.4.0, LLD rev 2.179). Everything here was read from your code and documents; where I could not verify it, it says so. Finding numbers (FC-n) are in `docs/worker-pool-questions-for-teams.md`.
 
 State of the Worker Pool: 72 of the 85 rules it owns are built and tested (85%); `make ci` 297 passed, 99%; 40 tests on the real engine (re-pinned to `engine-v1.3.2` on 2 December) (Postgres, S3, Valkey, Qdrant). **Status 2 December:** answered in the sibling's `docs/reply-to-worker-pool-asks.md`; the workers are re-pinned to `engine-v1.6.0` (the tag exists and carries `load_facts`, `ContentIntegrityFailure`, the FC-12 fix and the refiner fix, FC-18 closed). What is still open is marked below.
 
@@ -47,7 +47,7 @@ State of the Worker Pool: 72 of the 85 rules it owns are built and tested (85%);
 **16. Engine 1.4.0 on your branch: how the workers will take it.** Nothing here is built or hard-coded in the workers, because it is untagged. Confirm each is as I read it:
 - `ContentIntegrityFailure` (a subclass of `ContentUnavailable`: digest mismatch or a reference outside the tenant prefix) is permanent. The workers will map it to a **non-retryable** error and close the section `failed`, matched before the retryable `ContentUnavailable`. This answers my earlier ask E4.
 - `gateway_context` gains a fourth parameter `capability=""`, sent by extraction only. The workers do not call it; the contract snapshot changes at the re-pin.
-- `PRINCIPAL_HASH_SALT` (read by `build_engine`): it must equal the API pods' value or old and new instruction-refinement rows stop sharing a cohort. It is a secret to be provisioned in `llm-workers-secrets`; an empty value keeps the unsalted hash. Please confirm it is never logged.
+- `PRINCIPAL_HASH_SALT` (read by `build_engine`): it must equal the API pods' value or old and new instruction-refinement rows stop sharing a cohort. It is a secret to be provisioned in `llm-retrieval-generation-workers-secrets`; an empty value keeps the unsalted hash. Please confirm it is never logged.
 - `project_grants=False`: the worker's engine writes no `collection_grants`, and no new `rag_activity` grant is needed through corpus 0008 and generation 0008. I will run the real-engine harness against your branch's migrations before the re-pin.
 - `cancel` reason is a fixed code (`caller_requested`, `scope_revoked`, `tender_purged`); the workflow never reads or stores it and accepts any string. The `revise_outline` token pattern (1 to 256 characters, no control characters, no leading or trailing whitespace) has no check against the pack's skeleton, and the workers do not validate either (dropping an entry changes the revision). Is that intended?
 

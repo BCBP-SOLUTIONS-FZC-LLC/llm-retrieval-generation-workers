@@ -76,8 +76,8 @@ def test_the_fake_engine_offers_every_error_and_the_port_functions() -> None:
 
 def test_the_adapter_and_the_fake_implement_the_same_port() -> None:
     from fake_engine import FakeEngineApi
-    from llm_workers_generation.activities.engine_api import RagEngineApi
-    from llm_workers_generation.activities.ports import EngineApi
+    from llm_retrieval_generation_workers.activities.engine_api import RagEngineApi
+    from llm_retrieval_generation_workers.activities.ports import EngineApi
 
     port = {n for n in vars(EngineApi) if not n.startswith("_")} | {"services"}
     for impl in (RagEngineApi, FakeEngineApi):

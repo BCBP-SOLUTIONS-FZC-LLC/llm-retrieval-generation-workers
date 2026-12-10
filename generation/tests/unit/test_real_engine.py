@@ -5,8 +5,8 @@ with the parameters the adapter passes, so a drifted signature fails here and no
 (2) pin what the engine closed (ADR-0003 gaps 1 to 5, engine 1.1.0; the IAM and profile errors, 1.3.x):
 the pack fields, ``load_section_text``, the exported types, the ``failed`` edges of the run state
 machine and the error classes, all read from the real engine; (3) pin gap 6 (the metrics identity,
-engine 1.2.0): the engine's metrics now take the caller's identity, so under ``llm-workers`` they are
-built as ``llm_workers_*``. The workers still pass ``enable_metrics=False`` (ADR-0006: a decision to
+engine 1.2.0): the engine's metrics now take the caller's identity, so under ``llm-retrieval-generation-workers`` they are
+built as ``llm_retrieval_generation_workers_*``. The workers still pass ``enable_metrics=False`` (ADR-0006: a decision to
 adopt them). Pure and in-process: **no database, no object store**.
 """
 
@@ -19,8 +19,8 @@ import pytest
 SCRIPT = r"""
 import dataclasses, inspect, json
 import rag.engine as e
-from llm_workers_generation.activities import engine_api
-from llm_workers_generation.activities.engine_api import RagEngineApi
+from llm_retrieval_generation_workers.activities import engine_api
+from llm_retrieval_generation_workers.activities.engine_api import RagEngineApi
 
 DELEGATED = ["reresolve", "run_state", "begin_stage", "load_pack", "save_outline", "begin_section",
     "save_section", "save_section_gap", "fail_section", "retrieve", "call_model", "verify",
@@ -74,7 +74,7 @@ out["adapter_builds_real_types"] = [
 from prometheus_client import CollectorRegistry
 from fastapicommon.metrics import MetricsOptions, init_metrics
 registry = CollectorRegistry()
-init_metrics(MetricsOptions("llm-workers", "t", "llm", "dev"), registry=registry)
+init_metrics(MetricsOptions("llm-retrieval-generation-workers", "t", "llm", "dev"), registry=registry)
 try:
     from rag.infrastructure.observability.metrics import PrometheusObserver
     PrometheusObserver()
@@ -82,7 +82,7 @@ try:
 except ValueError:
     out["engine_metrics_under_worker_identity"] = "refused"
 names = {m.name for m in registry.collect() if m.name.startswith("llm_")}
-out["engine_metric_names_outside_the_workers_prefix"] = sorted(n for n in names if not n.startswith("llm_workers_"))
+out["engine_metric_names_outside_the_workers_prefix"] = sorted(n for n in names if not n.startswith("llm_retrieval_generation_workers_"))
 out["engine_metric_count"] = len(names)
 out["errors"] = sorted(n for n in e.__all__ if n.endswith(("Unavailable", "Refused", "Suspended", "Inactive", "ReadOnly", "NotFound")))
 from rag.infrastructure.config import Settings as RagSettings
@@ -109,7 +109,7 @@ def test_every_delegated_function_exists_with_the_parameters_the_adapter_passes(
 
 def test_the_engine_closes_adr_0003_gaps_1_to_5(report) -> None:  # noqa: ANN001
     """The pack fields, ``load_section_text`` and the exported types exist in the installed engine."""
-    assert report["engine_version"] == "1.6.0"
+    assert report["engine_version"] == "1.7.0"
     assert report["gaps"] == {
         "outline_skeletons_in_pack": True,
         "fact_keys_in_pack": True,
@@ -137,7 +137,7 @@ def test_fail_run_has_an_edge_from_every_non_terminal_state(report) -> None:  # 
 
 def test_the_engines_metrics_take_the_workers_identity(report) -> None:  # noqa: ANN001
     """ADR-0003 gap 6, closed by engine 1.2.0: the engine's Tier 3 metrics are named from the identity
-    the process holds, so under ``llm-workers`` every one is ``llm_workers_*``. ``build_rag_engine`` still
+    the process holds, so under ``llm-retrieval-generation-workers`` every one is ``llm_retrieval_generation_workers_*``. ``build_rag_engine`` still
     passes ``enable_metrics=False``: turning them on adds this many series and eventcommon's
     ``platform_*`` outbox metrics to a worker, which the Observability Standard review has not seen
     (ADR-0006, LLD §15.1). When that is decided, flip the switch and extend ``make metrics-lint``."""

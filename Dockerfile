@@ -2,7 +2,7 @@
 # Digests are the ones llm-retrieval-generation pins (the worker imports the engine, so the Python must match: LLD §3.5).
 # Build (the engine is a private git dependency, fetched over https with a token passed as a BuildKit
 # secret and never baked into a layer; CI passes GO_PRIVATE_TOKEN, `make docker-build` uses it or `gh auth token`):
-#   docker build --secret id=gh_token,env=GO_PRIVATE_TOKEN -f Dockerfile -t llm-workers-generation:dev .
+#   docker build --secret id=gh_token,env=GO_PRIVATE_TOKEN -f Dockerfile -t llm-retrieval-generation-workers:dev .
 FROM ghcr.io/astral-sh/uv:0.13.6@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0 AS uv
 
 FROM python:3.15.2-slim-bookworm@sha256:4e03260adeeebafccd084f3584e6b84823aba5651cfb53ef8a078ed441ddf9cd AS builder
@@ -18,13 +18,13 @@ COPY generation/src generation/src
 RUN --mount=type=secret,id=gh_token \
     git config --global url."https://github.com/".insteadOf "ssh://git@github.com/" \
     && git config --global credential.helper "!f() { echo username=x-access-token; echo password=\$(cat /run/secrets/gh_token); }; f" \
-    && uv sync --frozen --no-dev --no-editable --package llm-workers-generation \
+    && uv sync --frozen --no-dev --no-editable --package llm-retrieval-generation-workers \
     && git config --global --unset-all credential.helper
 
 FROM python:3.15.2-slim-bookworm@sha256:4e03260adeeebafccd084f3584e6b84823aba5651cfb53ef8a078ed441ddf9cd
 ARG BUILD_VERSION=dev
 LABEL org.opencontainers.image.version=$BUILD_VERSION \
-      org.opencontainers.image.source=https://github.com/BCBP-SOLUTIONS-FZC-LLC/llm-workers
+      org.opencontainers.image.source=https://github.com/BCBP-SOLUTIONS-FZC-LLC/llm-retrieval-generation-workers
 # Security fixes the pinned base lacks: OS packages upgraded (apt, libpam), and pip removed (the worker never
 # runs it; its vendored urllib3, msgpack and setuptools carry known CVEs). The service runs from /app/.venv.
 RUN apt-get update && apt-get upgrade -y --no-install-recommends \
@@ -38,4 +38,4 @@ ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 BUILD_ID=$BUILD_VERSION
 USER 10001
 # 8080: ops server (/health, /live, /ready, /metrics). 9464: the Temporal runtime (SDK telemetry and the workflow-side metrics). No other inbound port.
 EXPOSE 8080 9464
-ENTRYPOINT ["llm-workers-generation"]
+ENTRYPOINT ["llm-retrieval-generation-workers"]

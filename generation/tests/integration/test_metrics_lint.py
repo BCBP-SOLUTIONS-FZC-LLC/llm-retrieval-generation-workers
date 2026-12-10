@@ -37,10 +37,10 @@ from cryptography.x509.oid import NameOID
 from fake_engine import FakeDb, FakeEngineApi, make_input
 from fastapicommon.metrics.lint import main as metricslint
 from harness import make_current
-from llm_workers_generation import tuning
-from llm_workers_generation import worker as worker_mod
-from llm_workers_generation.config import Settings
-from llm_workers_generation.observability.setup import build_runtime
+from llm_retrieval_generation_workers import tuning
+from llm_retrieval_generation_workers import worker as worker_mod
+from llm_retrieval_generation_workers.config import Settings
+from llm_retrieval_generation_workers.observability.setup import build_runtime
 from temporalio.client import WorkflowFailureError
 from temporalio.testing import WorkflowEnvironment
 
@@ -171,7 +171,7 @@ async def test_both_endpoints_pass_the_platform_linter(monkeypatch, tmp_path) ->
         async with httpx.AsyncClient() as client:
             async with asyncio.timeout(60):
                 while (
-                    "llm_workers_quota_suspensions_total{"
+                    "llm_retrieval_generation_workers_quota_suspensions_total{"
                     not in (await client.get(f"http://127.0.0.1:{ops_port}/metrics")).text
                 ):
                     await asyncio.sleep(0.2)
@@ -233,7 +233,9 @@ async def test_both_endpoints_pass_the_platform_linter(monkeypatch, tmp_path) ->
 
     left = float(
         re.search(
-            r"^llm_workers_client_certificate_expiry_seconds\{[^}]*\} (\S+)", ops, re.M
+            r"^llm_retrieval_generation_workers_client_certificate_expiry_seconds\{[^}]*\} (\S+)",
+            ops,
+            re.M,
         ).group(1)
     )  # type: ignore[union-attr]
     assert 9 * 86400 < left < 10 * 86400  # read from the file at the scrape
@@ -242,8 +244,8 @@ async def test_both_endpoints_pass_the_platform_linter(monkeypatch, tmp_path) ->
 
     # -- the ops endpoint: the 12 activity-side metrics, every one with a series ---------------------
     ops_families = families(ops)
-    app = {n for n in ops_families if n.startswith("llm_workers_")}
-    assert app == {f"llm_workers_{n}" for n in APP_FAMILIES}
+    app = {n for n in ops_families if n.startswith("llm_retrieval_generation_workers_")}
+    assert app == {f"llm_retrieval_generation_workers_{n}" for n in APP_FAMILIES}
     for name in app:
         assert {"domain", "service", "environment"} <= ops_families[name], (
             name
@@ -261,17 +263,17 @@ async def test_both_endpoints_pass_the_platform_linter(monkeypatch, tmp_path) ->
 
     # -- the Temporal endpoint: workflow-side metrics clean, SDK telemetry the named exception -------
     sdk_families = families(sdk)
-    ours = {n for n in sdk_families if n.startswith("llm_workers_")}
+    ours = {n for n in sdk_families if n.startswith("llm_retrieval_generation_workers_")}
     assert {
-        "llm_workers_workflow_started_total",
-        "llm_workers_workflow_completed_total",
-        "llm_workers_workflow_duration_seconds",
-        "llm_workers_workflow_history_events_total",
-        "llm_workers_fanout_in_flight",
-        "llm_workers_run_deadline_total",
-        "llm_workers_reconcile_recovered_total",
-        "llm_workers_poison_breaker_total",
-        "llm_workers_unrecorded_failures_total",
+        "llm_retrieval_generation_workers_workflow_started_total",
+        "llm_retrieval_generation_workers_workflow_completed_total",
+        "llm_retrieval_generation_workers_workflow_duration_seconds",
+        "llm_retrieval_generation_workers_workflow_history_events_total",
+        "llm_retrieval_generation_workers_fanout_in_flight",
+        "llm_retrieval_generation_workers_run_deadline_total",
+        "llm_retrieval_generation_workers_reconcile_recovered_total",
+        "llm_retrieval_generation_workers_poison_breaker_total",
+        "llm_retrieval_generation_workers_unrecorded_failures_total",
     } <= ours
     sdk_native = {n for n in sdk_families if n.startswith("temporal_")}
     assert sdk_native and ours | sdk_native == set(sdk_families)  # nothing else is served here

@@ -26,7 +26,7 @@ concurrency:
 env:
   RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
   REGISTRY: ghcr.io
-  IMAGE_NAME: ghcr.io/bcbp-solutions-fzc-llc/llm-workers-generation
+  IMAGE_NAME: ghcr.io/bcbp-solutions-fzc-llc/llm-retrieval-generation-workers
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 
 jobs:
@@ -147,7 +147,7 @@ jobs:
           set -euo pipefail
           img=scan-candidate:${RELEASE_TAG}
           test "$(docker run --rm --entrypoint id "$img" -u)" = 10001
-          docker run --rm --entrypoint python "$img" -c "import llm_workers_generation.worker, rag.engine"
+          docker run --rm --entrypoint python "$img" -c "import llm_retrieval_generation_workers.worker, rag.engine"
           if docker run --rm --entrypoint sh "$img" -c 'command -v gcc' >/dev/null 2>&1; then
             echo "::error::the runtime image contains a compiler"; exit 1
           fi

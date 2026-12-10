@@ -2,8 +2,13 @@
 
 import pytest
 from fastapicommon.metrics import MetricsNotInitializedError
-from llm_workers_generation.observability import app_metrics as am
-from llm_workers_generation.observability.metrics import ALLOWED_LABELS, PREFIX, Metrics, _attrs
+from llm_retrieval_generation_workers.observability import app_metrics as am
+from llm_retrieval_generation_workers.observability.metrics import (
+    ALLOWED_LABELS,
+    PREFIX,
+    Metrics,
+    _attrs,
+)
 from temporalio.common import MetricMeter
 
 # workflow-side: Temporal's meter (workflow code cannot import fastapicommon)
@@ -64,7 +69,7 @@ def test_the_workflow_side_instruments_are_exactly_the_listed_ones() -> None:
     Metrics(meter)  # type: ignore[arg-type]
     assert {
         n.removeprefix(PREFIX) for n in meter.names
-    } == WORKFLOW_SIDE and PREFIX == "llm_workers_"
+    } == WORKFLOW_SIDE and PREFIX == "llm_retrieval_generation_workers_"
 
 
 def test_the_activity_side_instruments_are_exactly_the_listed_ones(app_registry) -> None:  # noqa: ANN001
@@ -88,16 +93,21 @@ def test_the_25_are_accounted_for_once_each() -> None:
 
 def test_fastapicommon_rejects_the_names_this_repo_must_not_use(app_registry) -> None:  # noqa: ANN001
     """The library's own rules, as they apply here: a histogram must end in _seconds, the prefix is
-    llm_workers_, and an id-like label is refused."""
+    llm_retrieval_generation_workers_, and an id-like label is refused."""
     from fastapicommon.metrics import new_histogram
 
-    for bad in ("llm_workers_tokens_per_section", "llm_workers_cost_per_document"):
+    for bad in (
+        "llm_retrieval_generation_workers_tokens_per_section",
+        "llm_retrieval_generation_workers_cost_per_document",
+    ):
         with pytest.raises(ValueError, match="histograms must end in _seconds"):
             new_histogram(bad, "x", ["tier"], registry=app_registry)
-    with pytest.raises(ValueError, match="llm_workers_"):
+    with pytest.raises(ValueError, match="llm_retrieval_generation_workers_"):
         new_histogram("llm_retrieval_generation_x_seconds", "x", registry=app_registry)
     with pytest.raises(ValueError, match="prohibited"):
-        new_histogram("llm_workers_y_seconds", "y", ["tenant_id"], registry=app_registry)
+        new_histogram(
+            "llm_retrieval_generation_workers_y_seconds", "y", ["tenant_id"], registry=app_registry
+        )
 
 
 def test_activity_side_values_land_on_the_registry_with_identity_labels(app_registry) -> None:  # noqa: ANN001
@@ -114,31 +124,41 @@ def test_activity_side_values_land_on_the_registry_with_identity_labels(app_regi
     m.failed_run("internal")  # no metric for it
     m.tokens("stage1", "standard", 100, 30)
     reg = app_registry
-    labels = {"domain": "llm", "service": "llm-workers", "environment": "test"}
-    assert reg.get_sample_value("llm_workers_gate_expired_total", labels) == 1
-    assert reg.get_sample_value("llm_workers_scope_revoked_total", labels) == 1
+    labels = {"domain": "llm", "service": "llm-retrieval-generation-workers", "environment": "test"}
+    assert reg.get_sample_value("llm_retrieval_generation_workers_gate_expired_total", labels) == 1
+    assert reg.get_sample_value("llm_retrieval_generation_workers_scope_revoked_total", labels) == 1
     assert (
         reg.get_sample_value(
-            "llm_workers_section_tokens_total", {**labels, "stage": "stage1", "tier": "standard"}
+            "llm_retrieval_generation_workers_section_tokens_total",
+            {**labels, "stage": "stage1", "tier": "standard"},
         )
         == 100
     )
     assert (
-        reg.get_sample_value("llm_workers_retried_tokens_total", {**labels, "tier": "standard"})
+        reg.get_sample_value(
+            "llm_retrieval_generation_workers_retried_tokens_total", {**labels, "tier": "standard"}
+        )
         == 30
     )
     assert (
         reg.get_sample_value(
-            "llm_workers_section_outcome_total", {**labels, "stage": "stage2", "result": "failed"}
+            "llm_retrieval_generation_workers_section_outcome_total",
+            {**labels, "stage": "stage2", "result": "failed"},
         )
         == 1
     )
     assert (
-        reg.get_sample_value("llm_workers_quota_suspensions_total", {**labels, "stage": "stage2"})
+        reg.get_sample_value(
+            "llm_retrieval_generation_workers_quota_suspensions_total",
+            {**labels, "stage": "stage2"},
+        )
         == 1
     )
     assert (
-        reg.get_sample_value("llm_workers_slot_wait_seconds_count", {**labels, "tier": "standard"})
+        reg.get_sample_value(
+            "llm_retrieval_generation_workers_slot_wait_seconds_count",
+            {**labels, "tier": "standard"},
+        )
         == 1
     )
 
@@ -167,7 +187,7 @@ def test_building_a_metric_before_initialisation_is_an_error() -> None:
         orig = api.metrics_identity
         api.metrics_identity = lambda: None  # type: ignore[assignment]
         try:
-            api.new_counter("llm_workers_x_total", "x")
+            api.new_counter("llm_retrieval_generation_workers_x_total", "x")
         finally:
             api.metrics_identity = orig  # type: ignore[assignment]
 
@@ -187,11 +207,15 @@ def test_every_alert_names_a_real_metric_and_a_real_runbook() -> None:
     from pathlib import Path
 
     root = Path(__file__).parents[3]
-    text = (root / "deploy/helm/llm-workers/templates/monitoring.yaml").read_text()
+    text = (
+        root / "deploy/helm/llm-retrieval-generation-workers/templates/monitoring.yaml"
+    ).read_text()
     known = {n.removesuffix("_total") for n in WORKFLOW_SIDE | ACTIVITY_SIDE} | {
         "client_certificate_expiry_seconds"
     }
-    for name in re.findall(r"llm_workers_([a-z_]+?)(?:_bucket|_count|_total)?[{\[ )]", text):
+    for name in re.findall(
+        r"llm_retrieval_generation_workers_([a-z_]+?)(?:_bucket|_count|_total)?[{\[ )]", text
+    ):
         assert name.removesuffix("_total") in known, name
     for ref in re.findall(r'runbook: "(docs/runbooks/[^"]+)"', text):
         assert (root / ref).exists(), ref
@@ -200,7 +224,7 @@ def test_every_alert_names_a_real_metric_and_a_real_runbook() -> None:
 
 def test_readiness_is_live_not_a_one_way_flag() -> None:
     """Ready needs the flag and every live check (workers running, certificate not expired)."""
-    from llm_workers_generation.observability.ops import Readiness
+    from llm_retrieval_generation_workers.observability.ops import Readiness
 
     alive = {"workers": True, "cert": True}
     r = Readiness(checks=[lambda: alive["workers"], lambda: alive["cert"]])

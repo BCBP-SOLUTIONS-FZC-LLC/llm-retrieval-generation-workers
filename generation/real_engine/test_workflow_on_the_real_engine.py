@@ -19,13 +19,13 @@ import infra
 import pytest
 import pytest_asyncio
 from conftest import Stack
-from llm_workers_generation.activities.build import build_activities
-from llm_workers_generation.activities.engine_api import RagEngineApi
-from llm_workers_generation.activities.generation import GenerationActivities
-from llm_workers_generation.queues import control_queue
-from llm_workers_generation.types import RunRequest
-from llm_workers_generation.versioning.deployment import deployment_config
-from llm_workers_generation.workflows import WORKFLOWS
+from llm_retrieval_generation_workers.activities.build import build_activities
+from llm_retrieval_generation_workers.activities.engine_api import RagEngineApi
+from llm_retrieval_generation_workers.activities.generation import GenerationActivities
+from llm_retrieval_generation_workers.queues import control_queue
+from llm_retrieval_generation_workers.types import RunRequest
+from llm_retrieval_generation_workers.versioning.deployment import deployment_config
+from llm_retrieval_generation_workers.workflows import WORKFLOWS
 from temporalio.api.workflowservice.v1 import SetWorkerDeploymentCurrentVersionRequest
 from temporalio.client import Client
 from temporalio.exceptions import ApplicationError
@@ -74,7 +74,7 @@ async def api(stack: Stack, iam: infra.IamStub) -> AsyncIterator[RagEngineApi]:
     read must answer, so the engine is built again with ``IAM_BASE_URL`` set. Same databases, same
     workers' builder (``enable_metrics=False``).
     """
-    from llm_workers_generation.activities.engine_api import build_rag_engine
+    from llm_retrieval_generation_workers.activities.engine_api import build_rag_engine
 
     patch = pytest.MonkeyPatch()
     patch.setenv("IAM_BASE_URL", iam.url)

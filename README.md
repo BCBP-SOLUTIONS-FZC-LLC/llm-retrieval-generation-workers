@@ -1,4 +1,4 @@
-# llm-workers
+# llm-retrieval-generation-workers
 
 Worker Pool of the LLM subsystem: durable Temporal workflows for long-form document generation and
 extraction, with LangGraph section graphs, quota-aware pause and resume, and tenant-scoped retrieval.
@@ -11,7 +11,7 @@ extraction, with LangGraph section graphs, quota-aware pause and resume, and ten
 ## Layout
 
 ```
-generation/src/llm_workers_generation/   workflows, activities, graphs, codec, observability, versioning, operator
+generation/src/llm_retrieval_generation_workers/   workflows, activities, graphs, codec, observability, versioning, operator
 generation/tests/                         unit, workflow (time-skipping), replay, security, integration, contract
 Dockerfile                                the service image
 deploy/                                   the Helm chart (one Deployment per queue)

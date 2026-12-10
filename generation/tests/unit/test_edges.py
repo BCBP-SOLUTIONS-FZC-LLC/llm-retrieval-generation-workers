@@ -7,16 +7,16 @@ from typing import Any
 
 import pytest
 from fake_engine import FakeDb, FakeEngineApi
-from llm_workers_generation import tuning, worker
-from llm_workers_generation.activities import engine_api
-from llm_workers_generation.activities._guard import code_for
-from llm_workers_generation.activities.slots import SlotActivities
-from llm_workers_generation.codec.payload_codec import StaticKeyProvider
-from llm_workers_generation.config import Settings
-from llm_workers_generation.observability import app_metrics as am
-from llm_workers_generation.operator.commands import Operator, list_live_runs
-from llm_workers_generation.queues import Tier, tier_of_queue
-from llm_workers_generation.types import SlotAcquire
+from llm_retrieval_generation_workers import tuning, worker
+from llm_retrieval_generation_workers.activities import engine_api
+from llm_retrieval_generation_workers.activities._guard import code_for
+from llm_retrieval_generation_workers.activities.slots import SlotActivities
+from llm_retrieval_generation_workers.codec.payload_codec import StaticKeyProvider
+from llm_retrieval_generation_workers.config import Settings
+from llm_retrieval_generation_workers.observability import app_metrics as am
+from llm_retrieval_generation_workers.operator.commands import Operator, list_live_runs
+from llm_retrieval_generation_workers.queues import Tier, tier_of_queue
+from llm_retrieval_generation_workers.types import SlotAcquire
 from prometheus_client import generate_latest
 from pydantic import ValidationError
 from temporalio.service import RPCError, RPCStatusCode
@@ -154,12 +154,16 @@ def test_an_unreadable_certificate_reads_as_zero_seconds(app_registry, tmp_path)
     metrics.watch_certificate(str(tmp_path / "missing.crt"))
     metrics.watch_certificate(str(tmp_path / "again.crt"))  # a second call registers nothing
     text = generate_latest(app_registry).decode()
-    assert re.search(r"^llm_workers_client_certificate_expiry_seconds\{.*\} 0\.0$", text, re.M)
+    assert re.search(
+        r"^llm_retrieval_generation_workers_client_certificate_expiry_seconds\{.*\} 0\.0$",
+        text,
+        re.M,
+    )
 
 
 # -- workflow helpers --------------------------------------------------------------------------------
 def test_a_timestamp_with_no_zone_is_read_as_utc_and_an_empty_one_as_none() -> None:
-    from llm_workers_generation.workflows._common import error_type, parse_time
+    from llm_retrieval_generation_workers.workflows._common import error_type, parse_time
 
     assert parse_time(None) is None and parse_time("") is None
     assert parse_time("2026-11-30T10:00:00").tzinfo is not None  # type: ignore[union-attr]
@@ -167,13 +171,13 @@ def test_a_timestamp_with_no_zone_is_read_as_utc_and_an_empty_one_as_none() -> N
 
 
 def test_a_signal_payload_with_a_bad_version_counts_as_none() -> None:
-    from llm_workers_generation.workflows.generation_workflow import _version
+    from llm_retrieval_generation_workers.workflows.generation_workflow import _version
 
     assert _version({"outline_version": 3}) == 3
     assert _version({"outline_version": "x"}) == -1 and _version({"outline_version": None}) == -1
 
 
 def test_the_base_run_has_no_pending_signal() -> None:
-    from llm_workers_generation.workflows._common import RunWorkflowBase
+    from llm_retrieval_generation_workers.workflows._common import RunWorkflowBase
 
     assert RunWorkflowBase()._pending() is False

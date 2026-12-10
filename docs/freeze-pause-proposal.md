@@ -1,6 +1,6 @@
 # Proposal: pausing a run when its tenant is frozen (the row and signal contract)
 
-**Status (30 November 2026):** a proposal from `llm-workers`; **the API side answered all five questions (below) and accepted it with one change: only `generating` runs are paused.** **Both halves are built: the workers' (merged, PR #2) and the API's (its PR #26, `ee759e0`); the queue `membership-rag-q` does not exist yet (infrastructure).** It answers "I need the row and signal contract agreed with you before I build it" (WOQ-18, decided H-4: a freeze pauses long runs until reactivation, like a quota suspension).
+**Status (30 November 2026):** a proposal from `llm-retrieval-generation-workers`; **the API side answered all five questions (below) and accepted it with one change: only `generating` runs are paused.** **Both halves are built: the workers' (merged, PR #2) and the API's (its PR #26, `ee759e0`); the queue `membership-rag-q` does not exist yet (infrastructure).** It answers "I need the row and signal contract agreed with you before I build it" (WOQ-18, decided H-4: a freeze pauses long runs until reactivation, like a quota suspension).
 **Today:** a freeze makes the tenant's collections unretrievable, so a run's next re-resolution is empty and the run ends `scope_revoked`. The reason `tenant_suspended` and the column `suspended_at` already exist (migration 0006).
 
 ## What the workers already do that this reuses
@@ -19,7 +19,7 @@ A run whose row says `suspended` already waits in one loop (`_wait_suspended`): 
    b. No new signal. A signal is a hint and the row is the truth: sections re-resolve per section and every phase reads the row, so the workflow learns at the next boundary. Sections already past their re-resolution finish; no new section starts.
    c. The 30-day limit stays, counted from the row's `suspended_at`. When it runs out the run fails with the row's reason, `tenant_suspended` (built: `_common._wait_suspended` fails with `tenant_suspended` when the row says so, else `quota_exhausted`).
 
-**3. Reactivation, API side (as built, their rev 2.160):** collections first, **no IAM read**, then set the row back to `generating` with `failure_reason` cleared and `suspended_at` null, **then** raise `resume`. A lost `resume` is recovered by the hourly row read (the metric `llm_workers_reconcile_recovered_total` rises and a ticket alert names it).
+**3. Reactivation, API side (as built, their rev 2.160):** collections first, **no IAM read**, then set the row back to `generating` with `failure_reason` cleared and `suspended_at` null, **then** raise `resume`. A lost `resume` is recovered by the hourly row read (the metric `llm_retrieval_generation_workers_reconcile_recovered_total` rises and a ticket alert names it).
 
 ## Alternative: add a `suspend` signal
 The API would raise `suspend` after the commit and the workflow would stop starting sections at once instead of at the next boundary. It adds a signal name (names are fixed forever, WV-1) and a handler for a gain of at most one section's duration. Not recommended unless the pause must be immediate.

@@ -13,7 +13,7 @@ Older major versions are not patched. Deploy the latest release image.
 **Do not open a public GitHub issue for security vulnerabilities.**
 
 Email: vijay@bcbpsolutions.com
-Subject: `[llm-workers] Security vulnerability`
+Subject: `[llm-retrieval-generation-workers] Security vulnerability`
 
 Include in your report:
 - Description of the vulnerability and the affected component (workflow, activity, payload codec, task queue, deployment)

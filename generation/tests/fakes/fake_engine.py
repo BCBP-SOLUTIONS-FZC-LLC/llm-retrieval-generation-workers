@@ -25,7 +25,7 @@ from llm_models.workers import (
     SectionOutcome,
     SectionRef,
 )
-from llm_workers_generation import shedding
+from llm_retrieval_generation_workers import shedding
 from rag.domain.generation.run import RUN_TRANSITIONS  # the real engine's run state machine
 from rag.domain.shared.enums import RunStatus
 
@@ -89,6 +89,21 @@ class ContentIntegrityFailure(ContentUnavailable):  # noqa: N818
 
     def __init__(self) -> None:
         EngineError.__init__(self, "content_integrity_failure")
+
+
+class ContentCheckFailed(EngineError):  # noqa: N818
+    """Engine 1.7.0: a prompt layer matched the profile's content policy. Terminal."""
+
+    def __init__(self, layer: str = "", rule: str = "") -> None:
+        super().__init__("content_check_failed")
+        self.layer, self.rule = layer, rule
+
+
+class ProfileInvalid(EngineError):  # noqa: N818
+    """Engine 1.7.0: a content rule of the pinned profile does not compile. Terminal."""
+
+    def __init__(self) -> None:
+        super().__init__("profile_invalid")
 
 
 class IamUnavailable(EngineError):  # noqa: N818

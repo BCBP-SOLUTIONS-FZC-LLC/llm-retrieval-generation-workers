@@ -1,4 +1,4 @@
-# CI for https://github.com/BCBP-SOLUTIONS-FZC-LLC/llm-workers-generation
+# CI for https://github.com/BCBP-SOLUTIONS-FZC-LLC/llm-retrieval-generation-workers
 #
 #   validate-test ────────────┐
 #   validate-quality ─────────┤
@@ -29,7 +29,7 @@ concurrency:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
-  IMAGE_NAME: ghcr.io/bcbp-solutions-fzc-llc/llm-workers-generation
+  IMAGE_NAME: ghcr.io/bcbp-solutions-fzc-llc/llm-retrieval-generation-workers
   BUILDKIT_PROGRESS: plain
 
 jobs:
@@ -75,7 +75,7 @@ jobs:
       - name: Install dependencies (uv sync from uv.lock)
         env:
           GO_PRIVATE_TOKEN: ${{ secrets.GO_PRIVATE_TOKEN }}
-        run: uv sync --locked --package llm-workers-generation --group dev
+        run: uv sync --locked --package llm-retrieval-generation-workers --group dev
 
       - name: Clone the engine tag (its migrations)
         env:
@@ -178,7 +178,7 @@ jobs:
           file: Dockerfile
           load: true
           push: false
-          tags: llm-workers-generation:ci
+          tags: llm-retrieval-generation-workers:ci
           build-args: BUILD_VERSION=${{ github.sha }}
           cache-from: type=gha
 
@@ -194,7 +194,7 @@ jobs:
       - name: Scan image for CVEs
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: llm-workers-generation:ci
+          image-ref: llm-retrieval-generation-workers:ci
           format: table
           ignore-unfixed: true
           vuln-type: os,library
@@ -206,7 +206,7 @@ jobs:
         if: always()
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: llm-workers-generation:ci
+          image-ref: llm-retrieval-generation-workers:ci
           format: sarif
           output: trivy-results.sarif
           ignore-unfixed: true
@@ -226,7 +226,7 @@ jobs:
       - name: Generate SBOM
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: llm-workers-generation:ci
+          image-ref: llm-retrieval-generation-workers:ci
           format: cyclonedx
           output: sbom.cyclonedx.json
           exit-code: '0'
@@ -266,16 +266,16 @@ jobs:
           file: Dockerfile
           load: true
           push: false
-          tags: llm-workers-generation:ci
+          tags: llm-retrieval-generation-workers:ci
           build-args: BUILD_VERSION=${{ github.sha }}
           cache-from: type=gha
 
       - name: Smoke test the image (non-root, imports, no compiler)
         run: |
           set -euo pipefail
-          img=llm-workers-generation:ci
+          img=llm-retrieval-generation-workers:ci
           test "$(docker run --rm --entrypoint id "$img" -u)" = 10001
-          docker run --rm --entrypoint python "$img" -c "import llm_workers_generation.worker, rag.engine"
+          docker run --rm --entrypoint python "$img" -c "import llm_retrieval_generation_workers.worker, rag.engine"
           if docker run --rm --entrypoint sh "$img" -c 'command -v gcc' >/dev/null 2>&1; then
             echo "::error::the runtime image contains a compiler"; exit 1
           fi

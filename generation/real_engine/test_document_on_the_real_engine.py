@@ -37,11 +37,11 @@ import pytest
 import pytest_asyncio
 import rag.engine as engine
 from conftest import Stack
-from llm_workers_generation.activities.build import build_activities
-from llm_workers_generation.activities.engine_api import RagEngineApi
-from llm_workers_generation.queues import control_queue
-from llm_workers_generation.versioning.deployment import deployment_config
-from llm_workers_generation.workflows import WORKFLOWS
+from llm_retrieval_generation_workers.activities.build import build_activities
+from llm_retrieval_generation_workers.activities.engine_api import RagEngineApi
+from llm_retrieval_generation_workers.queues import control_queue
+from llm_retrieval_generation_workers.versioning.deployment import deployment_config
+from llm_retrieval_generation_workers.workflows import WORKFLOWS
 from rag.application.verification.verify import ClaimResult, VerificationResult
 from rag.domain.shared.enums import ClaimOutcome, CompletenessVerdict, EvidenceTier
 from rag.domain.verification.completeness import Completeness

@@ -24,7 +24,7 @@ Reading `rag.engine` 1.0.0 against the LLD found six gaps. Under 1.0.0 the adapt
 | 3 | A written section's text, in memory | facts, coherence, the refiner node | no reader | `rag.engine.load_section_text(ctx, section_id) -> str` | **Closed.** `section_text` calls it (see the decision below) |
 | 4 | Public prompt-chunk, evidence and request types | `compose_prompt`, `verify`, `save_section` | internal modules only | `PromptChunk`, `EvidenceChunk`, `VerificationRequest`, `VerificationResult`, `ComposedPrompt` exported | **Closed.** The adapter builds the engine's own types; the look-alike dataclasses are gone (pinned by `test_the_adapter_builds_the_engines_own_types_not_look_alikes`) |
 | 5 | `fail_run` from `suspended`, `pending` and `outline_building` | the 30-day suspension timeout (§9.1 step 5), a failure before the gate, an empty scope in those states | `RUN_TRANSITIONS` allowed `failed` only from `generating` and `awaiting_outline_approval`; `fail()` raised `InvariantViolation`, an untyped error | `failed` is reachable from every non-terminal state | **Closed.** The workflow records the failure (`GenerationFailed`) instead of ending `UnrecordedFailure` |
-| 6 | Metrics identity: the engine registers its metrics as `llm_retrieval_generation_*` | `build_engine` inside a worker | fastapicommon allows one identity per process: the names are refused under `llm-workers` (`ValueError`) | **Not in 1.1.0** (closed in the engine from 1.2.0; adoption here is WOQ-22) | **Open.** `build_rag_engine` passes `enable_metrics=False`; `test_real_engine.py` pins the `ValueError`; the engine's own metrics are off in workers (logs and traces stay on) |
+| 6 | Metrics identity: the engine registers its metrics as `llm_retrieval_generation_*` | `build_engine` inside a worker | fastapicommon allows one identity per process: the names are refused under `llm-retrieval-generation-workers` (`ValueError`) | **Not in 1.1.0** (closed in the engine from 1.2.0; adoption here is WOQ-22) | **Open.** `build_rag_engine` passes `enable_metrics=False`; `test_real_engine.py` pins the `ValueError`; the engine's own metrics are off in workers (logs and traces stay on) |
 
 The two pack keys, `outline_skeletons` and `fact_keys`, are no longer a guess about their **names**: Tender confirmed them on 27 November 2026 (limits 200 and 500).
 The **call** was an assumption: the engine reads `GET /internal/packs/resolve` with `x-tenant-id` only and a body
@@ -134,7 +134,7 @@ here.
 
 Future note, nothing here is built. **The engine side confirmed on 2026-11-27 that 1.2.0 is coded but not merged or tagged: do not re-pin until it gives the exact tag.** **1.2.0 needs the fastapicommon metrics identity initialised before
 `build_engine`**, and `build_engine` then takes the caller's identity. When `enable_metrics` goes `True`, the
-8080 scrape gains about **30 engine families** named `llm_workers_*`, plus eventcommon's `platform_*` outbox
+8080 scrape gains about **30 engine families** named `llm_retrieval_generation_workers_*`, plus eventcommon's `platform_*` outbox
 families. That changes the 8080 `check` and `--strict` assertions of `test_metrics_lint.py` (which pin the
 12 activity-side families and the library's `platform_*` proposals) and the classification table in
 ADR-0006. The 9464 `temporal_*` findings are not affected. Until then `enable_metrics=False` stays

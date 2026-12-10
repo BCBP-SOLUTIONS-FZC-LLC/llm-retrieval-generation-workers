@@ -17,7 +17,7 @@
 name: Engine bump
 
 "on":
-  # The schedule is off until the workflow has been run once by hand (it never has). The pin is engine-v1.6.0, the
+  # The schedule is off until the workflow has been run once by hand (it never has). The pin is engine-v1.7.0, the
   # newest tag today. Turn the schedule on (cron '17 5 * * 1-5') after that first run.
   workflow_dispatch:
     inputs:
@@ -182,7 +182,7 @@ jobs:
       - name: Install the new engine
         env:
           GO_PRIVATE_TOKEN: ${{ secrets.GO_PRIVATE_TOKEN }}
-        run: uv sync --locked --package llm-workers-generation --group dev
+        run: uv sync --locked --package llm-retrieval-generation-workers --group dev
 
       # No push token in this job: it runs the new engine's code (the tests), as validate-test.yml does.
       - name: Check
