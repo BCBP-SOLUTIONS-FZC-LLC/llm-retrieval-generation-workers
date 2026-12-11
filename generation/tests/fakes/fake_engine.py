@@ -532,7 +532,7 @@ class FakeEngineApi:
             "A",
             (),
             {
-                "text": f"{CANARY} drafted text",
+                "text": "  " if action == "empty" else f"{CANARY} drafted text",
                 "model": "m",
                 "serving_tier": "primary",
                 "prompt_tokens": 10,

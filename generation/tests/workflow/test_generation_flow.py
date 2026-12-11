@@ -287,6 +287,15 @@ async def test_foundation_failure_fails_run_with_the_sections_own_reason() -> No
         assert result["status"] == "failed" and result["failure_reason"] == "inference_unavailable"
 
 
+async def test_an_empty_model_answer_fails_the_section_not_completes_it_empty() -> None:
+    """RP3-085 / OV-017: an engine that returned no text used to be saved as an empty section."""
+    db = FakeDb(behaviors={"1": ["empty"] * 3})
+    async with stack(db) as s:
+        handle, _ = await s.start(outline_gate=False)
+        result = await handle.result()
+        assert result["status"] == "failed" and result["failure_reason"] == "inference_unavailable"
+
+
 async def test_stage2_failure_leaves_run_complete() -> None:
     db = FakeDb(behaviors={"3": ["inference"] * 3})
     async with stack(db) as s:
