@@ -20,8 +20,7 @@ import re
 from temporalio import activity
 from temporalio.client import Client, WithStartWorkflowOperation, WorkflowUpdateStage
 from temporalio.common import WorkflowIDConflictPolicy
-from temporalio.exceptions import TemporalError
-from temporalio.service import RPCError
+from temporalio.service import RPCError, RPCStatusCode
 
 from llm_retrieval_generation_workers import errors, tuning
 from llm_retrieval_generation_workers.activities._guard import safe_error
@@ -90,13 +89,20 @@ class SlotActivities:
 
     @activity.defn(name="release_slot")
     async def release_slot(self, req: SlotAcquire) -> StepResult:
-        """Free the lease or withdraw the wait. A missing entity means nothing is held."""
+        """Free the lease or withdraw the wait. A missing entity means nothing is held.
+
+        Any other failure raises a retryable error so Temporal retries the release.
+        """
         tenant = _tenant(req.run_input)
         handle = self._client.get_workflow_handle(slots_workflow_id(req.queue, tenant))
         if req.waited_seconds is not None:  # the slot was granted: report the wait (fastapicommon)
             app_metrics().slot_waited(tier_of_queue(req.queue).value, req.waited_seconds)
         try:
             found = await handle.execute_update(TenantSlots.release, SlotRequest(req.request_id))
-        except RPCError, TemporalError:
-            return StepResult(ok=False)
+        except RPCError as exc:
+            if exc.status == RPCStatusCode.NOT_FOUND:  # no entity: nothing is held
+                return StepResult(ok=False)
+            raise safe_error(errors.ERR_INTERNAL, non_retryable=False) from None
+        except Exception:  # retryable, and never the client's text (it names a tenant): WS-11
+            raise safe_error(errors.ERR_INTERNAL, non_retryable=False) from None
         return StepResult(ok=bool(found))

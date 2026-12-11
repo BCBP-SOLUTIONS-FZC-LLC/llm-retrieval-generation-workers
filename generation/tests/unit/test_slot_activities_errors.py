@@ -3,7 +3,8 @@
 import pytest
 from llm_retrieval_generation_workers.activities.slots import SlotActivities
 from llm_retrieval_generation_workers.types import SlotAcquire
-from temporalio.exceptions import ApplicationError
+from temporalio.exceptions import ApplicationError, TemporalError
+from temporalio.service import RPCError, RPCStatusCode
 
 TENANT = "tenant-secret-1"
 
@@ -29,3 +30,46 @@ async def test_an_odd_tenant_id_is_refused_not_pooled_into_a_shared_bucket(tenan
         with pytest.raises(ApplicationError) as info:
             await call(req)  # type: ignore[arg-type]
         assert info.value.type == "Internal" and info.value.non_retryable
+
+
+class _Handle:
+    def __init__(self, exc: Exception | None = None, found: bool = True) -> None:
+        self._exc, self._found = exc, found
+
+    async def execute_update(self, *a: object, **k: object) -> bool:
+        if self._exc:
+            raise self._exc
+        return self._found
+
+
+class _Client:
+    def __init__(self, handle: _Handle) -> None:
+        self._handle = handle
+
+    def get_workflow_handle(self, _id: str) -> _Handle:
+        return self._handle
+
+
+def _release(handle: _Handle) -> object:
+    req = SlotAcquire({"tenant_id": TENANT}, "llm-generation", "req-1")
+    return SlotActivities(_Client(handle)).release_slot(req)  # type: ignore[arg-type]
+
+
+async def test_a_failed_release_raises_a_retryable_error_so_temporal_retries() -> None:
+    """OV-003: it used to answer ok=False and the lease of a finished section stayed to the reaper."""
+    for exc in (
+        RPCError(f"slots:llm-generation:{TENANT}", RPCStatusCode.DEADLINE_EXCEEDED, b""),
+        TemporalError("boom"),
+        RuntimeError(f"update on slots:llm-generation:{TENANT} failed"),
+    ):
+        with pytest.raises(ApplicationError) as info:
+            await _release(_Handle(exc))  # type: ignore[misc]
+        err = info.value
+        assert err.type == "Internal" and not err.non_retryable
+        assert TENANT not in str(err) and err.__cause__ is None
+
+
+async def test_a_missing_slots_entity_means_nothing_is_held() -> None:
+    gone = RPCError("workflow not found", RPCStatusCode.NOT_FOUND, b"")
+    assert (await _release(_Handle(gone))).ok is False  # type: ignore[misc, attr-defined]
+    assert (await _release(_Handle(found=True))).ok is True  # type: ignore[misc, attr-defined]
