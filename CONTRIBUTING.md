@@ -1,6 +1,6 @@
 # Contributing
 
-This is an internal LLM-subsystem service for the XpertPMS platform: the Worker Pool's generation and extraction deployment. This guide covers development setup, how to extend the service, test requirements, and the PR process for `llm-retrieval-generation-workers`. Read [`README.md`](README.md) for what the service does, [`ARCHITECTURE.md`](ARCHITECTURE.md) for how it is built and [`docs/lld/llm-lld-workers-service.md`](docs/lld/llm-lld-workers-service.md) for why.
+This is an internal LLM-subsystem service for the XpertPMS platform: the Worker Pool's generation and extraction deployment. This guide covers development setup, how to extend the service, test requirements, and the PR process for `llm-retrieval-generation-workers`. Read [`README.md`](README.md) for what the service does, [`ARCHITECTURE.md`](ARCHITECTURE.md) for how it is built and [`docs/lld/llm-lld-retrieval-generation-workers-service.md`](docs/lld/llm-lld-retrieval-generation-workers-service.md) for why.
 
 ## Prerequisites
 

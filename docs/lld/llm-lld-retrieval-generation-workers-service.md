@@ -268,7 +268,7 @@ llm-retrieval-generation-workers/
   deploy/
     helm/                        chart: one Deployment per queue, scaling, RBAC
   docs/
-    lld/llm-lld-workers-service.md
+    lld/llm-lld-retrieval-generation-workers-service.md
     runbooks/
 ```
 

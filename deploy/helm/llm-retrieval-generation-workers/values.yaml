@@ -29,6 +29,8 @@ env:                 # non-secret settings, passed through as-is
   OBSERVABILITY_DOMAIN: llm
   ENABLE_METRICS: "true"
   PG_BOUNCER_MODE: "true"
+  # The engine's retrieve runs here with the lexical half: it reads Ingestion's view through CORPUS_DATABASE_URL.
+  LEXICAL_CHUNKS_TABLE: "ingestion.v_chunk_read_v1"
 
 # One Deployment per queue (§17.1). minReplicas: 2 on the standard queues, 1 on the dedicated tiers (§12.3).
 # maxReplicas x maxConcurrentActivities is the fleet cap that bounds sections globally (§12.2).

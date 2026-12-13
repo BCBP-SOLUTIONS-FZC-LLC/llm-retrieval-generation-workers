@@ -54,4 +54,4 @@ Tender HLD v0.12 settles the route, the twenty top-level fields, the pinned and 
 * **IAM:** answered on 29 November: workers are admitted as `llm-system` on three read routes (memberships, the access check, `llm-context`). Their code is not merged or deployed yet.
 
 ## Where this comes from in the repository
-`docs/worker-pool-questions-for-teams.md` (the Tender section and the closed table), `docs/lld/llm-lld-workers-service.md` (§6, §9, §11, §20), `docs/adr/0003-engine-api-gaps.md` (the engine and the profile call), `generation/src/llm_retrieval_generation_workers/activities/engine_api.py`.
+`docs/worker-pool-questions-for-teams.md` (the Tender section and the closed table), `docs/lld/llm-lld-retrieval-generation-workers-service.md` (§6, §9, §11, §20), `docs/adr/0003-engine-api-gaps.md` (the engine and the profile call), `generation/src/llm_retrieval_generation_workers/activities/engine_api.py`.

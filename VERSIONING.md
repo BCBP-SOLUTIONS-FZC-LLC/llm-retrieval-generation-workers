@@ -143,7 +143,7 @@ Anything marked **Planned** is the intended design, kept here so the process is 
 | File | Purpose |
 |------|---------|
 | [CHANGELOG.md](./CHANGELOG.md) | History per version: currently entirely `Unreleased` |
-| [docs/lld/llm-lld-workers-service.md](./docs/lld/llm-lld-workers-service.md) | The design: queues, workflows, the engine boundary, versioning (§5.5) |
+| [docs/lld/llm-lld-retrieval-generation-workers-service.md](./docs/lld/llm-lld-retrieval-generation-workers-service.md) | The design: queues, workflows, the engine boundary, versioning (§5.5) |
 | [docs/lld-traceability.md](./docs/lld-traceability.md) | Where each LLD rule is built and tested |
 | [docs/adr/](./docs/adr/) | Decisions and deviations; ADR-0003 is the engine gaps |
 | [docs/worker-pool-contract.md](./docs/worker-pool-contract.md) | What the API service sends and relies on |

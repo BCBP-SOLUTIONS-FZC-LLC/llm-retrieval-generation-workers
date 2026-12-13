@@ -1,6 +1,6 @@
 # Architecture
 
-This document describes the structure, dependency rules and runtime flows of `llm-retrieval-generation-workers`. The design is [`docs/lld/llm-lld-workers-service.md`](docs/lld/llm-lld-workers-service.md); this file says how the code is laid out to meet it. Where each rule is built and tested: [`docs/lld-traceability.md`](docs/lld-traceability.md). Per-module purpose, assumptions and security notes: [`docs/module-map.md`](docs/module-map.md).
+This document describes the structure, dependency rules and runtime flows of `llm-retrieval-generation-workers`. The design is [`docs/lld/llm-lld-retrieval-generation-workers-service.md`](docs/lld/llm-lld-retrieval-generation-workers-service.md); this file says how the code is laid out to meet it. Where each rule is built and tested: [`docs/lld-traceability.md`](docs/lld-traceability.md). Per-module purpose, assumptions and security notes: [`docs/module-map.md`](docs/module-map.md).
 
 `llm-retrieval-generation-workers` is a **private Python worker service** (`github.com/BCBP-SOLUTIONS-FZC-LLC/llm-retrieval-generation-workers`, Python 3.15+, Temporal Python SDK, LangGraph) with **no API**: it exposes `/health`, `/live`, `/ready` and Prometheus metrics only. Everything a user can do reaches it through the API service (`llm-retrieval-generation`), which validates the request, saves a run row and starts or signals a Temporal workflow. This service executes the workflow and writes its results into the same database the API service reads.
 
