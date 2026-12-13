@@ -69,6 +69,27 @@ async def test_a_failed_release_raises_a_retryable_error_so_temporal_retries() -
         assert TENANT not in str(err) and err.__cause__ is None
 
 
+async def test_a_failed_slot_call_logs_the_rpc_status_not_the_text(monkeypatch) -> None:  # noqa: ANN001
+    from llm_retrieval_generation_workers.activities import slots
+
+    seen: list[tuple[str, dict[str, object]]] = []
+    monkeypatch.setattr(slots.log, "warning", lambda event, **kw: seen.append((event, kw)))
+    exc = RPCError(f"slots:llm-generation:{TENANT}", RPCStatusCode.DEADLINE_EXCEEDED, b"")
+    with pytest.raises(ApplicationError):
+        await _release(_Handle(exc))  # type: ignore[misc]
+    assert seen == [
+        (
+            "slot_activity_failed",
+            {
+                "activity": "release_slot",
+                "error_class": "RPCError",
+                "rpc_status": "DEADLINE_EXCEEDED",
+            },
+        )
+    ]
+    assert TENANT not in str(seen)
+
+
 async def test_a_missing_slots_entity_means_nothing_is_held() -> None:
     gone = RPCError("workflow not found", RPCStatusCode.NOT_FOUND, b"")
     assert (await _release(_Handle(gone))).ok is False  # type: ignore[misc, attr-defined]

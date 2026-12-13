@@ -194,3 +194,5 @@ class TenantSlotsInput:
     """Live ``(request_id, expiry)`` pairs carried across continue-as-new."""
     waiting: tuple[str, ...] = field(default_factory=tuple)
     """Queued request ids, in order, carried so a re-acquire keeps its place."""
+    released: tuple[str, ...] = field(default_factory=tuple)
+    """Recently released request ids (oldest first), carried so a late acquire is still refused."""

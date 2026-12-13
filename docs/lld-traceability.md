@@ -1,6 +1,6 @@
 # LLD to code traceability
 
-LLD rev 0.22 (HLD v0.36; engine 1.7.0 adopted, see ADR-0003 and ADR-0007) (`docs/lld/llm-lld-retrieval-generation-workers-service.md`). Paths are under `generation/src/llm_retrieval_generation_workers/`
+LLD rev 0.23 (HLD v0.36; engine 1.7.0 adopted, see ADR-0003 and ADR-0007) (`docs/lld/llm-lld-retrieval-generation-workers-service.md`). Paths are under `generation/src/llm_retrieval_generation_workers/`
 (code) and `generation/tests/` (tests). Status: **B** built and tested here, **P** partial, **E** owned by the engine or
 the API service (not verifiable here), **N** not built.
 

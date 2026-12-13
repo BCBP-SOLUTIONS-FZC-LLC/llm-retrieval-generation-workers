@@ -11,6 +11,7 @@ id and enums only. Versioning: pinned (WV-6).
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import replace
 from datetime import timedelta
 
@@ -31,6 +32,9 @@ with workflow.unsafe.imports_passed_through():
     )
     from llm_retrieval_generation_workers.workflows._common import WORK, WRITE, error_type
 
+PATCH_SLOT_REQUEST_PER_RUN = "slot-request-id-per-run"
+PATCH_RELEASE_SHIELDED = "slot-release-shielded"
+
 
 @workflow.defn(name=WORKFLOW_SECTION, versioning_behavior=VersioningBehavior.PINNED)
 class SectionWorkflow:
@@ -41,7 +45,14 @@ class SectionWorkflow:
         """Return how the section ended. Never raises for an expected outcome."""
         info = workflow.info()
         queue, control = info.task_queue, control_queue(info.task_queue)
-        slot = SlotAcquire(dict(job.run_input), queue, info.workflow_id)
+        # one id per execution: a re-run of the same section (same workflow id) must not meet the
+        # tombstone of its earlier run in TenantSlots
+        request_id = (
+            f"{info.workflow_id}#{info.run_id}"
+            if workflow.patched(PATCH_SLOT_REQUEST_PER_RUN)
+            else info.workflow_id
+        )
+        slot = SlotAcquire(dict(job.run_input), queue, request_id)
         waited: float | None = None  # stays None if the slot is never granted
         try:
             try:
@@ -134,15 +145,28 @@ class SectionWorkflow:
 
     async def _release(self, slot: SlotAcquire, control: str) -> None:
         """Release in a ``finally`` on every exit. An unreleased lease is reaped (§12.2)."""
+        shielded = workflow.patched(PATCH_RELEASE_SHIELDED)
+        call = workflow.execute_activity(
+            "release_slot",
+            slot,
+            result_type=StepResult,
+            task_queue=control,
+            start_to_close_timeout=timedelta(seconds=WRITE.start_to_close),
+            retry_policy=RetryPolicy(maximum_attempts=WRITE.attempts),
+            cancellation_type=workflow.ActivityCancellationType.TRY_CANCEL,
+        )
         try:
-            await workflow.execute_activity(
-                "release_slot",
-                slot,
-                result_type=StepResult,
-                task_queue=control,
-                start_to_close_timeout=timedelta(seconds=WRITE.start_to_close),
-                retry_policy=RetryPolicy(maximum_attempts=WRITE.attempts),
-                cancellation_type=workflow.ActivityCancellationType.TRY_CANCEL,
-            )
+            if not shielded:
+                await call
+                return
+            # a cancel that lands while the release retries must not cancel the release: the
+            # task is shielded and awaited again until it ends (a lost release leaks the slot)
+            task = asyncio.ensure_future(call)
+            while not task.done():
+                try:
+                    await asyncio.shield(task)
+                except asyncio.CancelledError:
+                    continue
+            task.result()
         except ActivityError:
             pass  # the lease reaper frees it (TENANT_SLOT_LEASE_SECONDS)

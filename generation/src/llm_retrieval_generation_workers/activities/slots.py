@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import re
 
+from fastapicommon.logging import get_logger
 from temporalio import activity
 from temporalio.client import Client, WithStartWorkflowOperation, WorkflowUpdateStage
 from temporalio.common import WorkflowIDConflictPolicy
@@ -35,6 +36,7 @@ from llm_retrieval_generation_workers.types import (
 )
 from llm_retrieval_generation_workers.workflows.tenant_slots_workflow import TenantSlots
 
+log = get_logger(__name__)
 _TENANT = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
 
@@ -44,6 +46,17 @@ def _tenant(run_input: dict[str, object]) -> str:
     if not isinstance(tenant, str) or not _TENANT.fullmatch(tenant):
         raise safe_error(errors.ERR_INTERNAL, non_retryable=True)
     return tenant
+
+
+def _warn(activity_name: str, exc: BaseException) -> None:
+    """Log the RPC status or exception class only (no message: it names a tenant), WS-11."""
+    status = exc.status.name if isinstance(exc, RPCError) else None
+    log.warning(
+        "slot_activity_failed",
+        activity=activity_name,
+        error_class=type(exc).__name__,
+        rpc_status=status,
+    )
 
 
 def slots_workflow_id(queue: str, tenant_id: str) -> str:
@@ -84,7 +97,8 @@ class SlotActivities:
             return SlotLease(req.request_id, False)
         except asyncio.CancelledError:
             raise
-        except Exception:  # a client error names the workflow id (a tenant id): never let it out
+        except Exception as exc:  # the client error names a tenant id: never let it out
+            _warn("acquire_slot", exc)
             raise safe_error(errors.ERR_INTERNAL, non_retryable=False) from None
 
     @activity.defn(name="release_slot")
@@ -102,7 +116,9 @@ class SlotActivities:
         except RPCError as exc:
             if exc.status == RPCStatusCode.NOT_FOUND:  # no entity: nothing is held
                 return StepResult(ok=False)
+            _warn("release_slot", exc)
             raise safe_error(errors.ERR_INTERNAL, non_retryable=False) from None
-        except Exception:  # retryable, and never the client's text (it names a tenant): WS-11
+        except Exception as exc:  # retryable; never the client text (a tenant id): WS-11
+            _warn("release_slot", exc)
             raise safe_error(errors.ERR_INTERNAL, non_retryable=False) from None
         return StepResult(ok=bool(found))
