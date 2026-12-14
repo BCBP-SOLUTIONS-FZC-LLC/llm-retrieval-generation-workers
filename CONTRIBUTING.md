@@ -189,7 +189,7 @@ test(security): add a canary case for a failure raised inside the section graph
 **On push to `main` and on pull requests** (`.github/workflows/ci.yml`, skipped for Markdown-only changes):
 
 1. `validate-test` (`Validate / Test`): `make replay`, `make test-ci`, then the 95% coverage gate.
-2. `validate-quality` (`Validate / Quality`): lock check, `uv sync --locked`, `uv pip check`, format, lint, `mypy --strict`, `make arch`, `pip-audit`.
+2. `validate-quality` (`Validate / Quality`): lock check, `uv sync --locked`, `uv pip check`, format, lint, `mypy --strict`, `make arch`, `pip-audit`. `validate-dependencies` (`Validate / Dependencies`) runs OWASP Dependency-Check on the locked runtime dependencies, blocking at CVSS 7; it needs the `NVD_API_KEY` secret.
 3. `build-image` (`Build image (cache)`: Hadolint, then the cached build), then `trivy` (`Trivy CVE scan`, CRITICAL/HIGH with a fix fails) and `smoke` (`Smoke tests`: non-root, imports the worker and the engine, no compiler).
 4. `pr-summary` posts the results on pull requests; `push` (`Push image -> GHCR`) signs and pushes on `main`.
 
