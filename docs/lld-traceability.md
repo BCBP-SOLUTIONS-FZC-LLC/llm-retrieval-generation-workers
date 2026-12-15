@@ -13,7 +13,7 @@ the API service (not verifiable here), **N** not built.
 Of the **85 rules this repository owns** (99 minus 14 owned by the engine or the API): **72 built and tested (85%)**, **9 partial**,
 **4 not built** (WA-13 and WO-4 are other teams'; WR-4 needs them first and then a workers' check; WO-3 is decided not built). Rules are the code-shaped part of the LLD. The operational sections (alerts, SLOs, runbooks, DR
 drill, load test) are built as far as they run without a cluster; see "Sections without rule ids".
-Engine: **1.7.0** is adopted (tag `engine-v1.7.0` on `a7083e8`, re-pinned 10 December 2026; prompt screening errors mapped terminal; ADR-0003 gaps 1 to 5 closed). Gap 6 (the engine's metrics identity) is in the tag; adopting it here is open (WOQ-22). `GenerationSuspended` is in the pinned tag. The IAM and profile errors are mapped (LLD §4.4).
+Engine: **1.8.0** is adopted (tag `engine-v1.8.0` on `812b91c`, re-pinned 15 December 2026; 1.7.0 before it, `a7083e8`, 10 December 2026; prompt screening errors mapped terminal; ADR-0003 gaps 1 to 5 closed). Gap 6 (the engine's metrics identity) is in the tag; adopting it here is open (WOQ-22). `GenerationSuspended` is in the pinned tag. The IAM and profile errors are mapped (LLD §4.4).
 
 ## Rules
 
@@ -32,7 +32,7 @@ Engine: **1.7.0** is adopted (tag `engine-v1.7.0` on `a7083e8`, re-pinned 10 Dec
 | ID | St | Where | Test |
 |---|---|---|---|
 | WB-1 | B | `activities/engine_api.py` | `test_architecture::wb1` |
-| WB-2 pin an exact version | B | `generation/pyproject.toml` pins the annotated tag `engine-v1.7.0` (locked at `a7083e8`) | `unit/test_engine_contract.py` (the snapshot is byte-equal to the tag's) |
+| WB-2 pin an exact version | B | `generation/pyproject.toml` pins the annotated tag `engine-v1.8.0` (locked at `812b91c`) | `unit/test_engine_contract.py` (the snapshot is byte-equal to the tag's) |
 | WB-3 additive changes, 60-day window | E | engine policy | |
 | WB-4 snapshot contract test, both repos | B (this repo's half) | | `unit/test_engine_contract.py`, `unit/test_real_engine.py` |
 | WB-5 no content to the workflow | B | `types.py` | `unit/test_types_and_payloads.py`, `security/` |

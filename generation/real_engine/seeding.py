@@ -79,7 +79,7 @@ async def seed_corpus(
         await conn.execute(
             "INSERT INTO index_generations (collection_id, generation, tenant_id, embedding_profile, "
             "chunker_version, status, verified_at, activated_at) "
-            "VALUES ($1, 1, $2, 'embed-default', 'chunker-1', 'active', now(), now())",
+            "VALUES ($1, 1, $2, 'en-nomic-embed-text@1', 'chunker-1', 'active', now(), now())",
             coll.id, tenant,
         )  # fmt: skip
         for chunk_id, text in zip(chunk_ids, texts, strict=True):
