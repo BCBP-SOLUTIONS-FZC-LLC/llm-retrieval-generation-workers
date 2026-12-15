@@ -22,7 +22,7 @@ Describe the behaviour change you'd like.
 - [ ] Helm / deployment config
 
 ## Contract impact
-Does the API service, Tender, IAM or the Workflow team need to change something first? Name the LLD section or open item (`docs/lld/llm-lld-workers-service.md` §20.3).
+Does the API service, Tender, IAM or the Workflow team need to change something first? Name the LLD section or open item (`docs/lld/llm-lld-retrieval-generation-workers-service.md` §20.3).
 
 ## Alternatives considered
 Other approaches you evaluated and why you ruled them out.

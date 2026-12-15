@@ -84,6 +84,39 @@ async def test_tenant_slots_are_fifo_and_bounded() -> None:
         await handle.terminate()
 
 
+async def test_a_released_request_is_never_granted_by_a_late_acquire() -> None:
+    """RC-01: release arrived before its acquire was applied; the acquire then leased a dead id."""
+    async with stack() as s:
+        handle, acquire = await _slots(s, "t6", limit=1)
+        assert (await (await acquire("a")).result()).granted
+        # release for an id the entity has not seen yet: it must be remembered
+        assert not await handle.execute_update(TenantSlots.release, SlotRequest("late"))
+        assert not (await asyncio.wait_for((await acquire("late")).result(), 30)).granted
+        # a waiting request withdrawn, then asked again (a retried poll), is refused too
+        assert not (await asyncio.wait_for((await acquire("w")).result(), 30)).granted
+        assert await handle.execute_update(TenantSlots.release, SlotRequest("w"))
+        await handle.execute_update(TenantSlots.release, SlotRequest("a"))  # frees the slot
+        assert not (await asyncio.wait_for((await acquire("w")).result(), 30)).granted
+        assert not (await asyncio.wait_for((await acquire("late")).result(), 30)).granted
+        # nothing leaked: a fresh request gets the free slot
+        assert (await asyncio.wait_for((await acquire("fresh")).result(), 30)).granted
+        await handle.terminate()
+
+
+async def test_tombstones_are_bounded(monkeypatch) -> None:  # noqa: ANN001
+    from llm_retrieval_generation_workers import tuning
+
+    monkeypatch.setattr(tuning, "SLOT_TOMBSTONES_MAX", 2)
+    async with stack() as s:
+        handle, acquire = await _slots(s, "t7", limit=5)
+        await (await acquire("x0")).result()
+        for rid in ("x1", "x2", "x3"):
+            await handle.execute_update(TenantSlots.release, SlotRequest(rid))
+        assert (await asyncio.wait_for((await acquire("x1")).result(), 30)).granted  # evicted
+        assert not (await asyncio.wait_for((await acquire("x3")).result(), 30)).granted
+        await handle.terminate()
+
+
 async def test_a_waiting_request_that_asks_again_leaves_no_open_handler_behind() -> None:
     async with stack() as s:
         handle, acquire = await _slots(s, "t1b", limit=1)

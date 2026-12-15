@@ -18,6 +18,7 @@ from uuid import UUID
 
 from llm_models.workers import SectionOutcome, SectionRef
 
+from llm_retrieval_generation_workers.activities.engine_api import ERRORS
 from llm_retrieval_generation_workers.activities.ports import Ctx, EngineApi
 
 _CODE = re.compile(r"[a-z][a-z0-9_]{0,63}")  # a reason code, never a sentence
@@ -142,6 +143,8 @@ class EngineSectionSteps:
             attempt=attempt,
             deadline_seconds=DRAFT_DEADLINE_SECONDS,
         )
+        if not str(self._answer.text).strip():  # engine 1.7.1 refuses it too; never save it empty
+            raise ERRORS.InferenceUnavailable
         self.attempt_tokens.append(
             int(self._answer.prompt_tokens) + int(self._answer.completion_tokens)
         )

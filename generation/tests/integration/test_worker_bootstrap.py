@@ -56,6 +56,20 @@ async def test_run_polls_both_queues_and_shuts_down_cleanly(monkeypatch) -> None
         await env.shutdown()
 
 
+@pytest.fixture(autouse=True)
+def _metrics_identity() -> None:
+    """worker.run() calls init_metrics with no registry. fastapicommon 0.9 refuses an identity that
+    differs from the one an earlier test left in the process (``prod``, ``test``), so set the one
+    these tests' Settings carry (APP_ENV ``local``, build ``t1``) before each test."""
+    from fastapicommon.metrics import MetricsOptions, init_metrics
+    from prometheus_client import CollectorRegistry
+
+    init_metrics(
+        MetricsOptions("llm-retrieval-generation-workers", "t1", "llm", "local"),
+        registry=CollectorRegistry(),
+    )
+
+
 def free_port() -> int:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))

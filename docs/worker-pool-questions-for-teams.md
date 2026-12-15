@@ -4,7 +4,7 @@ From the TL's review of the llm-retrieval-generation-workers LLD v0.1 and the wo
 
 **Workers LLD draft 2 is written on the defaults in Part A.** A different answer reopens only the sections its row names. Part B rows are our **summary** of each team's reply, not quotations: the source is `resp-llm-workers-wf` itself. A row moves to Part B only when its team has answered it.
 
-Reference: workers LLD `docs/lld/llm-lld-workers-service.md` (§ numbers and WOQ ids), the review (P0, WF, G ids), `docs/worker-pool-contract.md`.
+Reference: workers LLD `docs/lld/llm-lld-retrieval-generation-workers-service.md` (§ numbers and WOQ ids), the review (P0, WF, G ids), `docs/worker-pool-contract.md`.
 
 **Count (2026-11-30):** 22 open, 35 closed, 57 in total. (Updated 2026-11-30 after the IAM note: IA-4 is closed; IA-5, TE-6 and LLM-9 are new; IA-3 is partly answered.) Before that, 2026-11-27: 20 open, 34 closed, 54 in total. (Updated 2026-11-27 after Tender's reply: TE-1, TE-2 and TE-3 are closed, TE-4 is new.) Before that: 18 open, 28 closed, 46 in total, as counted on 2026-11-25. (Updated 2026-11-25 after the Workflow Stream Gateway reply: PL-10 and the LLM-1, 2, 4, 5, 7, 8 answers are closed; PL-11, TE-2 and I-2 are open. The TL's rows H-1 to H-9 were decided the same day and are closed.)
 

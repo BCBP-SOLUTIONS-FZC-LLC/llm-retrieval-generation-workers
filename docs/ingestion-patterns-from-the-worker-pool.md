@@ -1,6 +1,6 @@
 # What the Ingestion workers may copy from this repository, and what not
 
-Written 9 December 2026, for the Ingestion owner. The Ingestion workers get their own repository (TL decision, reported by the owner, not yet written down). Rule ids are this repository's LLD (`docs/lld/llm-lld-workers-service.md`). What is stated about the Ingestion design is **assumed from their open items, not read in full**.
+Written 9 December 2026, for the Ingestion owner. The Ingestion workers get their own repository (TL decision, reported by the owner, not yet written down). Rule ids are this repository's LLD (`docs/lld/llm-lld-retrieval-generation-workers-service.md`). What is stated about the Ingestion design is **assumed from their open items, not read in full**.
 
 ## Copy as is
 

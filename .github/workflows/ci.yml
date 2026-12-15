@@ -2,6 +2,7 @@
 #
 #   validate-test ────────────┐
 #   validate-quality ─────────┤
+#   validate-dependencies ────┤
 #   build-image ──┬─► trivy ──┼──► pr-summary (PR events only)
 #                 └─► smoke ──┴──► push       (push events only: image to GHCR, signed)
 #
@@ -48,6 +49,16 @@ jobs:
       GO_PRIVATE_TOKEN: ${{ secrets.GO_PRIVATE_TOKEN }}
 
   # The workers' adapter against the real engine on throwaway Postgres, S3 and Valkey (Docker on the runner).
+  # OWASP Dependency-Check on the locked runtime dependencies, blocking at CVSS 7 (same scanner and
+  # rules as platform-gincommon and platform-fastapicommon). Needs the secret NVD_API_KEY; a pull
+  # request without it (Dependabot, a fork) skips with a notice, main and releases fail without it.
+  validate-dependencies:
+    name: Validate / Dependencies
+    uses: ./.github/workflows/validate-dependencies.yml
+    secrets:
+      CI_REPO_READ_TOKEN: ${{ secrets.CI_REPO_READ_TOKEN }}
+      NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+
   real-engine:
     name: Real engine (Postgres, S3, Valkey)
     runs-on: ubuntu-latest
@@ -283,7 +294,7 @@ jobs:
   pr-summary:
     name: PR summary
     runs-on: ubuntu-latest
-    needs: [validate-test, validate-quality, build-image, trivy, smoke]
+    needs: [validate-test, validate-quality, validate-dependencies, build-image, trivy, smoke]
     if: github.event_name == 'pull_request'
     timeout-minutes: 5
     permissions:
@@ -313,7 +324,7 @@ jobs:
   push:
     name: Push image -> GHCR
     runs-on: ubuntu-latest
-    needs: [validate-test, validate-quality, trivy, smoke]
+    needs: [validate-test, validate-quality, validate-dependencies, trivy, smoke]
     if: github.event_name == 'push'
     timeout-minutes: 25
     permissions:

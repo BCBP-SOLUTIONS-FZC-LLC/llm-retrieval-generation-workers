@@ -131,9 +131,17 @@ class IamStub:
                     return
                 user = self.path.split("/users/", 1)[-1].split("/", 1)[0]
                 body = owner.members.get(user)
-                payload = json.dumps(body or {"error": "member_not_found"}).encode()
+                # IAM's 404 for a non-member is a problem document with errorCode MEMBER_NOT_FOUND; the
+                # engine (1.8.0) reads any other 404 as a wrong URL and an outage, not as "not a member"
+                problem = {
+                    "errorCode": "MEMBER_NOT_FOUND",
+                    "detail": "no active membership in this tenant",
+                }
+                payload = json.dumps(body or problem).encode()
                 self.send_response(200 if body else 404)
-                self.send_header("content-type", "application/json")
+                self.send_header(
+                    "content-type", "application/json" if body else "application/problem+json"
+                )
                 self.send_header("content-length", str(len(payload)))
                 self.end_headers()
                 self.wfile.write(payload)
@@ -157,7 +165,9 @@ QDRANT_COMMAND = ("./entrypoint.sh", "--uri", "http://127.0.0.1:6335")
 """Cluster mode with one node: the reader always sends a shard key, which a single node refuses."""
 QDRANT_ENV = "QDRANT__CLUSTER__ENABLED=true"
 
-EMBEDDING = [1.0, 0.0, 0.0, 0.0]
+EMBEDDING = (
+    [1.0] + [0.0] * 767
+)  # 768 numbers: the dimension of the catalogue profile en-nomic-embed-text@1 (engine 1.8.0 checks it)
 """Every text embeds to this vector, so every seeded point is a dense hit for every query."""
 
 

@@ -1,6 +1,6 @@
 # Contributing
 
-This is an internal LLM-subsystem service for the XpertPMS platform: the Worker Pool's generation and extraction deployment. This guide covers development setup, how to extend the service, test requirements, and the PR process for `llm-retrieval-generation-workers`. Read [`README.md`](README.md) for what the service does, [`ARCHITECTURE.md`](ARCHITECTURE.md) for how it is built and [`docs/lld/llm-lld-workers-service.md`](docs/lld/llm-lld-workers-service.md) for why.
+This is an internal LLM-subsystem service for the XpertPMS platform: the Worker Pool's generation and extraction deployment. This guide covers development setup, how to extend the service, test requirements, and the PR process for `llm-retrieval-generation-workers`. Read [`README.md`](README.md) for what the service does, [`ARCHITECTURE.md`](ARCHITECTURE.md) for how it is built and [`docs/lld/llm-lld-retrieval-generation-workers-service.md`](docs/lld/llm-lld-retrieval-generation-workers-service.md) for why.
 
 ## Prerequisites
 
@@ -104,7 +104,7 @@ Do not weaken or delete these without a design discussion:
 - `unit/test_architecture.py`: WD-1..WD-7 and WB-1.
 - `security/test_no_content_in_history.py`: nothing readable in history, failures, signals or logs.
 - `replay/test_replay.py`, including `test_a_nondeterministic_change_is_caught`.
-- `unit/test_engine_contract.py` and `unit/test_real_engine.py`: the engine boundary against the installed engine (1.7.0, `engine-v1.7.0`): the shape snapshot, the pack fields, the exported types, the `failed` edges and gap 6 (the engine's metrics are refused under the workers' identity: when that test starts failing, engine 1.2.0 was adopted, so update ADR-0003 and the metrics switch).
+- `unit/test_engine_contract.py` and `unit/test_real_engine.py`: the engine boundary against the installed engine (1.8.0, `engine-v1.8.0`): the shape snapshot, the pack fields, the exported types, the `failed` edges and gap 6 (the engine's metrics are refused under the workers' identity: when that test starts failing, engine 1.2.0 was adopted, so update ADR-0003 and the metrics switch).
 - `real_engine/` (`make real-engine-test`): the adapter on real Postgres (RLS as a non-superuser, `fail_run` edges, the text round trip through S3, `ContentUnavailable`, tenant isolation), every engine write and its idempotency (`test_writes_...`), the workflow and the freeze pause through Temporal (`test_workflow_...`) and a whole document (`test_document_...`; only the drafting model call and verification are stand-ins; Qdrant, the corpus and the Gateway's HTTP side are seeded or stubbed). Do not replace its stores with doubles.
 - `workflow/test_generation_flow.py::test_cancel_during_stage_2...`: a cancelled run is never written and its slots are freed.
 
@@ -189,7 +189,7 @@ test(security): add a canary case for a failure raised inside the section graph
 **On push to `main` and on pull requests** (`.github/workflows/ci.yml`, skipped for Markdown-only changes):
 
 1. `validate-test` (`Validate / Test`): `make replay`, `make test-ci`, then the 95% coverage gate.
-2. `validate-quality` (`Validate / Quality`): lock check, `uv sync --locked`, `uv pip check`, format, lint, `mypy --strict`, `make arch`, `pip-audit`.
+2. `validate-quality` (`Validate / Quality`): lock check, `uv sync --locked`, `uv pip check`, format, lint, `mypy --strict`, `make arch`, `pip-audit`. `validate-dependencies` (`Validate / Dependencies`) runs OWASP Dependency-Check on the locked runtime dependencies, blocking at CVSS 7; it needs the `NVD_API_KEY` secret.
 3. `build-image` (`Build image (cache)`: Hadolint, then the cached build), then `trivy` (`Trivy CVE scan`, CRITICAL/HIGH with a fix fails) and `smoke` (`Smoke tests`: non-root, imports the worker and the engine, no compiler).
 4. `pr-summary` posts the results on pull requests; `push` (`Push image -> GHCR`) signs and pushes on `main`.
 

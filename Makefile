@@ -102,8 +102,15 @@ typecheck:
 	$(PY) -m mypy $(GEN)/src
 
 .PHONY: vuln-check
+# orjson 3.13.0 has four advisories and no fixed release exists (last affected 3.13.0). It arrives through
+# langgraph-sdk (a client for a LangGraph server, which the workers do not use) and langsmith (its tracing
+# serialiser). Our code imports only langgraph.graph. Remove these four ignores when orjson ships a fix.
+# CVE-2026-111182 PYSEC-2026-4403, CVE-2026-111186 PYSEC-2026-4404,
+# CVE-2026-111189 PYSEC-2026-4405, PYSEC-2026-4406.
+ORJSON_NO_FIX = --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404 --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406
+
 vuln-check:
-	$(UV) run --with pip-audit pip-audit --skip-editable
+	$(UV) run --with pip-audit pip-audit --skip-editable $(ORJSON_NO_FIX)
 
 # -----------------------------
 # TESTS
@@ -130,7 +137,7 @@ record-histories:
 # repository: the engine tag is cloned once into ENGINE_TAG_DIR for its migrations (keep ENGINE_TAG
 # equal to the tag in generation/pyproject.toml). About 6 s once the images are pulled. Not part of
 # `make ci`: it needs Docker.
-ENGINE_TAG     ?= engine-v1.7.0
+ENGINE_TAG     ?= engine-v1.8.0
 ENGINE_TAG_DIR ?= .cache/engine-tag
 .PHONY: engine-tag-clone
 engine-tag-clone:

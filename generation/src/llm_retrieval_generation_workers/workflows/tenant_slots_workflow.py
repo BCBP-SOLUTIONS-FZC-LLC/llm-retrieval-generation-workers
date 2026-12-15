@@ -23,6 +23,7 @@ with workflow.unsafe.imports_passed_through():
     from llm_retrieval_generation_workers.types import SlotLease, SlotRequest, TenantSlotsInput
 
 WORKFLOW_TENANT_SLOTS = "TenantSlots"
+PATCH_TOMBSTONES = "slots-released-tombstones"
 MAX_REQUEST_ID = 256
 
 
@@ -37,6 +38,7 @@ class TenantSlots:
         self._limit, self._lease_seconds = inp.limit, inp.lease_seconds
         self._leases: dict[str, float] = dict(inp.leases)
         self._waiting: list[str] = list(inp.waiting)
+        self._released: dict[str, None] = dict.fromkeys(inp.released)  # tombstones, oldest first
         self._dirty = False
         self._draining = False
 
@@ -63,6 +65,7 @@ class TenantSlots:
                         self._lease_seconds,
                         tuple(self._leases.items()),
                         tuple(self._waiting),
+                        tuple(self._released),
                     )
                 )
 
@@ -88,6 +91,8 @@ class TenantSlots:
         behind: each ask ends with the answer ``granted=False`` and the request keeps its place.
         """
         rid = req.request_id
+        if rid in self._released and workflow.patched(PATCH_TOMBSTONES):
+            return SlotLease(rid, False)  # released or withdrawn: a late ask is never granted
         if rid not in self._leases and rid not in self._waiting:
             self._waiting.append(rid)
         self._dirty = True
@@ -115,6 +120,10 @@ class TenantSlots:
         if rid in self._waiting:
             self._waiting.remove(rid)
             found = True
+        if workflow.patched(PATCH_TOMBSTONES):  # also for an id never seen: its acquire may be late
+            self._released[rid] = None
+            while len(self._released) > tuning.SLOT_TOMBSTONES_MAX:
+                del self._released[next(iter(self._released))]
         self._dirty = True
         return found
 

@@ -28,6 +28,9 @@ FANOUT_MAX_PER_DOCUMENT = 5
 FANOUT_MAX_PER_TENANT = 10
 FANOUT_MAX_GLOBAL = 100
 TENANT_SLOT_LEASE_SECONDS = 2100  # ACTIVITY_MAX_ATTEMPTS * START_TO_CLOSE + 300 backoff
+# TenantSlots remembers this many released request ids, so a late acquire of a released
+# request is refused (a released id is never granted later)
+SLOT_TOMBSTONES_MAX = 1024
 # one acquire update waits this long inside TenantSlots, then answers "not granted"
 ACQUIRE_POLL_SECONDS = 2
 # the activity waits this much longer than the update before it gives up

@@ -48,10 +48,19 @@ jobs:
       CI_REPO_READ_TOKEN: ${{ secrets.CI_REPO_READ_TOKEN }}
       GO_PRIVATE_TOKEN: ${{ secrets.GO_PRIVATE_TOKEN }}
 
+  validate-dependencies:
+    name: Validate / Dependencies
+    uses: ./.github/workflows/validate-dependencies.yml
+    with:
+      ref: ${{ github.event.inputs.tag || github.ref }}
+    secrets:
+      CI_REPO_READ_TOKEN: ${{ secrets.CI_REPO_READ_TOKEN }}
+      NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+
   docker:
     name: Docker image -> GHCR
     runs-on: ubuntu-latest
-    needs: [validate-test, validate-quality]
+    needs: [validate-test, validate-quality, validate-dependencies]
     outputs:
       digest: ${{ steps.pushed.outputs.digest }}
       version: ${{ steps.meta.outputs.version }}

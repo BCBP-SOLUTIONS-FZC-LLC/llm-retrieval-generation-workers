@@ -107,7 +107,7 @@ Function names and signatures in `engine_api_v1.json`; a removed function stays 
 
 For each of E1 to E4 and A1 to A8: **built / owed / not planned**, the version or PR, and anything that differs from the above. For section C: confirmed, or what is different. The workers will update their LLD, traceability and runbooks from your answer.
 
-Where to look in the workers repository: `docs/lld/llm-lld-workers-service.md` (sections 4, 9, 11, 13, 15, 20), `docs/worker-pool-contract.md`, `docs/adr/0003-engine-api-gaps.md`, `docs/runbooks/`, `docs/tender-gaps.md` (the Tender side, for sharing with Tender).
+Where to look in the workers repository: `docs/lld/llm-lld-retrieval-generation-workers-service.md` (sections 4, 9, 11, 13, 15, 20), `docs/worker-pool-contract.md`, `docs/adr/0003-engine-api-gaps.md`, `docs/runbooks/`, `docs/tender-gaps.md` (the Tender side, for sharing with Tender).
 
 ## Also on the engine side's list (their correction of 30 November)
 Optional `domain` and `profile_version` request fields (Tender HLD v0.12); a `TenderDepartmentsChanged` consumer (needs a migration); the Regime and Structure proposal (AI-2); a `MembershipRevoked` consumer if wanted. The profile transport (route, `version`, `held_version`, typed errors) is buildable now, but the body of the other 17 concerns waits for Tender's LLD, so **a smoke run on the real profile cannot be fully unblocked by them yet.**
