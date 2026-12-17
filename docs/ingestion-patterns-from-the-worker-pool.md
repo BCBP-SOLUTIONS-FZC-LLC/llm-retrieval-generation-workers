@@ -15,7 +15,7 @@ Written 9 December 2026, for the Ingestion owner. The Ingestion workers get thei
 | **ADR-0002** payload codec (AES-256-GCM, key id as associated data), failure converter, `KeyProvider` port, key mounted by the platform, content-free `ApplicationError` | The mechanism. **Ingestion's histories carry more sensitive content than R&G's** (they handle decrypted document plaintext: Ingestion open item P10): the no-content test must scan for document bytes and parsed text, not only for prompts |
 | `_guard.run_activity`: one place that maps engine errors to results or `ApplicationError(type, fixed message)` | The shape. The mapping table is Ingestion's own |
 | Architecture tests (`make arch`), the content canary scan, `make metrics-lint` | The method; rewrite the lists of forbidden imports and the canary strings |
-| CI jobs and names the org ruleset requires (`Validate / Test`, `Build image (cache)`, `Trivy CVE scan`, `Smoke tests`), the image build, trivy, signing | Same org ruleset. Change the image name and the signing identity |
+| CI jobs and names the org ruleset requires (six, checked on the ruleset `protect-main-branch` on 16 December 2026: `Build image (cache)`, `Trivy CVE scan`, `Smoke tests`, `Validate / Quality / quality`, `PR summary`, `Validate / Test / test`, plus one approving review; `Validate / Dependencies` is not yet required), the image build, trivy, signing | Same org ruleset. Change the image name and the signing identity |
 | The chart's shape: one Deployment per queue, probes, RBAC and a NetworkPolicy, `irsaRoleArn` per ServiceAccount, the codec key and secrets mounted | The structure; every value is Ingestion's |
 | Workflow numbers as code (ADR-0004), not environment | A rule against a replay hazard |
 
@@ -35,5 +35,5 @@ Written 9 December 2026, for the Ingestion owner. The Ingestion workers get thei
 ## Not verified
 
 - That Ingestion has an engine API package the workers can import (their scope document says so; their LLD was not read in full).
-- That the org ruleset requires the same four checks for a new repository.
+- That the org ruleset requires the same six checks and one review for a new repository (verified only for this repository).
 - Whether the shared `corpusscope` package (the owner's R17) changes WD-3 for Ingestion.
