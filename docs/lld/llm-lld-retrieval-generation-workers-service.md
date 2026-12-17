@@ -1735,7 +1735,7 @@ Every item of the review is addressed in a section or sits in §20.3 as an open 
 | **WF-5** pause semantics and retention | §9.5 (H-4), §5.1 (PL-8) |
 | **WF-6** namespace in the topology | §20.3 (PL-4) |
 | **WF-7** `WorkflowTaskCreated` pre-warm | Closed (WE-7), nothing here |
-| **WF-8** stream gateway and consumer | §15.5 (WE-8 and PL-10 closed by LLM-8; open: PL-11, I-2; TE-2 closed 27 November 2026) |
+| **WF-8** stream gateway and consumer | §15.5 (WE-8 and PL-10 closed by LLM-8; open: PL-11; I-2 answered at rev 0.24; TE-2 closed 27 November 2026) |
 | **WF-9** per-tenant queues | §5.3 (WE-9 closed) |
 | **G-1** failure reason conflict | §6.1 (LW-5) |
 | **G-2** quota outside sections | §7.1 (WA-17), §9.1 |
