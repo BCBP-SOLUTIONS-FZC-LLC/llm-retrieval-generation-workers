@@ -135,10 +135,11 @@ record-histories:
 # emulator (floci) and Valkey, each started by the test through the docker CLI (random localhost
 # ports, removed afterwards; nothing shared is touched). Needs Docker and read access to the engine
 # repository: the engine tag is cloned once into ENGINE_TAG_DIR for its migrations (keep ENGINE_TAG
-# equal to the tag in generation/pyproject.toml). About 6 s once the images are pulled. Not part of
+# equal to the tag in generation/pyproject.toml; the folder is named after the tag, so a bump never
+# reuses an older clone). About 6 s once the images are pulled. Not part of
 # `make ci`: it needs Docker.
-ENGINE_TAG     ?= engine-v1.8.0
-ENGINE_TAG_DIR ?= .cache/engine-tag
+ENGINE_TAG     ?= engine-v1.9.0
+ENGINE_TAG_DIR ?= .cache/$(ENGINE_TAG)
 .PHONY: engine-tag-clone
 engine-tag-clone:
 	@test -d $(ENGINE_TAG_DIR)/migrations || git clone --quiet --depth 1 --branch $(ENGINE_TAG) \

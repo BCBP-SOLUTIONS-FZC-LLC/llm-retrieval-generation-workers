@@ -181,6 +181,9 @@ class EngineSectionSteps:
             markers=tuple(self._verification.markers),
             scope_narrowed=self._narrowed,
             auto_retry_count=retries,
+            # ``c-NN`` to chunk id of the prompt that produced this text: ``compose`` runs again
+            # on every attempt, so this is the last attempt's, the one ``verify`` judged (LLM-FE-Q2)
+            citation_map=dict(self._prompt.refs),
         )
         outcome: SectionOutcome = await self._api.save_section(
             self._ctx, UUID(self._ref.section_id), draft

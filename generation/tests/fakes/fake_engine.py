@@ -173,6 +173,7 @@ class SectionDraft:
     markers: tuple[dict[str, str], ...] = ()
     scope_narrowed: bool = False
     auto_retry_count: int = 0
+    citation_map: Any = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -271,6 +272,7 @@ class FakeDb:
     behaviors: dict[str, list[str]] = field(default_factory=dict)
     """ref (or ``facts``/``coherence``/``extract``) -> queue of actions: quota, inference, residency, schema, scope, ok."""
     content: dict[str, str] = field(default_factory=dict)
+    citation_maps: dict[str, Any] = field(default_factory=dict)
     calls: dict[str, int] = field(default_factory=dict)
     events: list[str] = field(default_factory=list)
     facts: list[tuple[str, str]] = field(default_factory=list)
@@ -332,6 +334,7 @@ class FakeEngineApi:
 
     def __init__(self, db: FakeDb) -> None:
         self.db = db
+        self.composed = 0
         self.services = None
 
     @asynccontextmanager
@@ -464,9 +467,9 @@ class FakeEngineApi:
         return type("R", (), {"outcome": outcome, "retrieval_set_id": uuid4()})()
 
     def compose_prompt(self, **kwargs: Any) -> Any:
-        return type(
-            "P", (), {"system": "s", "user": "u", "prompt_hash": "h", "refs": {"c-01": "k1"}}
-        )()
+        self.composed += 1  # each attempt composes anew, with its own map
+        refs = {"c-01": f"chunk-{self.composed}"}
+        return type("P", (), {"system": "s", "user": "u", "prompt_hash": "h", "refs": refs})()
 
     async def call_model(
         self,
@@ -565,6 +568,7 @@ class FakeEngineApi:
         s = d.section(str(section_id))
         s["state"], s["version"] = "complete", True
         d.content[s["ref"]] = draft.content.decode()
+        d.citation_maps[s["ref"]] = draft.citation_map
         d.tick("save_section")
         return SectionOutcome(str(section_id), "complete", version_id=str(uuid4()))
 

@@ -4,7 +4,7 @@
 
 **What is where.**
 * The run's source of truth is the `llm_generation` database: `run_input` and `current_stage` on the run's row. Workflow history is not the truth.
-* A restart is the API's route, `POST /api/v1/operator/generations/{id}/rematerialise` (W-8). It needs the `platform_operator` role and a ticket reference, accepts a run that is `generating`, `suspended` or `awaiting_outline_approval`, answers `409` for a workflow that is still live, and starts the workflow again under the same id. The workflow reads the row, skips finished sections and continues the stage. Only the API starts workflows.
+* A restart is the API's route, `POST /api/v1/operator/generations/{id}/rematerialise` (W-8). It needs the `platform_operator` role, the run's `tenant_id` in the body (not `x-tenant-id`; API LLD rev 2.207) and a ticket reference, accepts a run that is `generating`, `suspended` or `awaiting_outline_approval`, answers `409` for a workflow that is still live, and starts the workflow again under the same id. The workflow reads the row, skips finished sections and continues the stage. Only the API starts workflows.
 * A run still `pending` on an A-5 artefact is not covered by W-8 (LLD §13.3): the client's retry with the same idempotency key, or the orphan sweep, starts it.
 * The Temporal cluster's backup and the retention of its history are the Workflow Engine team's (PL-8). The database's backup and rollback follow the API service's runbook.
 

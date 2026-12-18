@@ -195,6 +195,11 @@ async def test_d1_a_document_runs_from_the_outline_to_complete_on_real_writes(
             "SELECT DISTINCT chunk_id FROM retrieval_set_chunks WHERE retrieval_set_id = ANY($1)",
             [r["id"] for r in sets],
         )
+        maps = await conn.fetch(
+            "SELECT v.citation_map FROM artefact_section_versions v "
+            "JOIN artefact_sections s ON s.id = v.section_id WHERE s.artefact_id = $1",
+            art,
+        )
     finally:
         await conn.close()
     # retrieval ran for real: one recorded set per section, each sufficient, over the seeded chunks
@@ -203,6 +208,11 @@ async def test_d1_a_document_runs_from_the_outline_to_complete_on_real_writes(
     assert "/v1/embeddings" in {
         p for p, _ in stack.gateway.seen
     }  # the dense half embedded the query
+    # LLM-FE-Q2: each section version stored the final attempt's prompt refs, c-NN to a seeded chunk
+    stored_maps = [json.loads(m["citation_map"]) for m in maps]
+    assert len(stored_maps) == 3 and all(stored_maps)
+    for m in stored_maps:
+        assert all(k.startswith("c-") for k in m) and set(m.values()) <= {"v1:1", "v1:2"}
     assert [s["state"] for s in sections] == ["complete"] * 3  # the pack's three skeleton sections
     assert art_status == "complete"
     assert facts and facts >= 1  # the foundation section's fact

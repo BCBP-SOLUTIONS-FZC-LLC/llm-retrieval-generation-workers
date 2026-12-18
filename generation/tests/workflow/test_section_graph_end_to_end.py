@@ -86,3 +86,24 @@ async def test_a_gap_keeps_a_checkpoint_of_node_names_and_no_text() -> None:
     assert outcome.state == "gap"
     assert [n for n, _, _ in db.checkpoints][:2] == ["reresolve", "retrieve"]
     assert CANARY not in repr(db.checkpoints)  # no text in the inspection row (WA-18)
+
+
+async def test_the_stored_citation_map_is_the_final_attempts_prompt_refs() -> None:
+    """LLM-FE-Q2: ``compose`` runs on every attempt, so a retried section stores the second map."""
+    once = section_db()
+    async with stack(once) as s:
+        await run_section(s, once)
+    assert once.citation_maps == {"2": {"c-01": "chunk-1"}}
+
+    retried = section_db(**{"verify:2": ["weak"]})  # the first draft is weak: compose runs again
+    async with stack(retried) as s:
+        outcome = await run_section(s, retried)
+    assert outcome.state == "complete" and retried.count("call_model:2") == 2
+    assert retried.citation_maps == {"2": {"c-01": "chunk-2"}}
+
+
+async def test_a_gap_stores_no_citation_map() -> None:
+    db = section_db(**{"retrieve:scope": ["insufficient", "insufficient"]})
+    async with stack(db) as s:
+        outcome = await run_section(s, db)
+    assert outcome.state == "gap" and db.citation_maps == {}
