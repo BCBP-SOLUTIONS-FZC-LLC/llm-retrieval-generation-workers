@@ -132,7 +132,7 @@ class IamStub:
                 user = self.path.split("/users/", 1)[-1].split("/", 1)[0]
                 body = owner.members.get(user)
                 # IAM's 404 for a non-member is a problem document with errorCode MEMBER_NOT_FOUND; the
-                # engine (1.9.0) reads any other 404 as a wrong URL and an outage, not as "not a member"
+                # engine (1.9.1) reads any other 404 as a wrong URL and an outage, not as "not a member"
                 problem = {
                     "errorCode": "MEMBER_NOT_FOUND",
                     "detail": "no active membership in this tenant",
@@ -167,7 +167,7 @@ QDRANT_ENV = "QDRANT__CLUSTER__ENABLED=true"
 
 EMBEDDING = (
     [1.0] + [0.0] * 767
-)  # 768 numbers: the dimension of the catalogue profile en-nomic-embed-text@1 (engine 1.9.0 checks it)
+)  # 768 numbers: the dimension of the catalogue profile en-nomic-embed-text@1 (engine 1.9.1 checks it)
 """Every text embeds to this vector, so every seeded point is a dense hit for every query."""
 
 

@@ -138,7 +138,7 @@ record-histories:
 # equal to the tag in generation/pyproject.toml; the folder is named after the tag, so a bump never
 # reuses an older clone). About 6 s once the images are pulled. Not part of
 # `make ci`: it needs Docker.
-ENGINE_TAG     ?= engine-v1.9.0
+ENGINE_TAG     ?= engine-v1.9.1
 ENGINE_TAG_DIR ?= .cache/$(ENGINE_TAG)
 .PHONY: engine-tag-clone
 engine-tag-clone:
