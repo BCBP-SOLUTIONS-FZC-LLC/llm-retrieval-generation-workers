@@ -6,6 +6,10 @@ This service has never been deployed to any environment, and no version is relea
 
 ## [Unreleased]
 
+- **Peer evidence recorded in `docs/worker-pool-questions-for-teams.md` (22 December 2026; docs only, no code).** IA-5: IAM admitted the API's calls (`iam-org-membership` rev 2.70, `iam-user-profile`) from namespace `tender-app`, the name the AI team withdrew; the namespace Platform confirms still has to be sent to IAM. C-1: closed, Entitlements admits the API to ENT-I1 read-only from `llm-rag`, pending Platform. IA-3 was already checked on 1 December and is unchanged.
+
+- **Re-pinned to `engine-v1.9.1` (22 December 2026; tag object `eb1f1ca`, `21307ef`, the squash merge of the engine's PR #51; LLD rev 0.26).** The engine API shape is unchanged; the engine now requires `platform-fastapicommon` 0.10.0, so this repository's range moves to `>=0.10.0,<0.11`. No code change. The W-8 runbook fixes (send `tenant_id` in the body) were already merged in #13.
+
 - **Re-pinned to `engine-v1.9.0` (18 December 2026; tag object `c1696a3`, `998d7fe`, the squash merge of the engine's PR #50; LLD rev 0.25).** Engine 1.9.0 is additive: `SectionDraft` takes an optional `citation_map`. `SectionSteps.save` now passes the final attempt's `ComposedPrompt.refs`, so a long-form section's markers (`c-NN`) resolve to chunk ids on A-3 (Frontend LLM-FE-Q2). A gap or a failed section stores none. The engine contract snapshot is refreshed. The W-8 runbooks send `tenant_id` in the body (API LLD rev 2.207).
 
 - **Documentation fixes after the Ingestion Workers review.** LLD §22 row WF-8 no longer lists I-2 as open (answered at rev 0.24); the `engine-bump.yml` comment names the pin `engine-v1.8.0`; `docs/ingestion-patterns-from-the-worker-pool.md` lists the six checks the ruleset requires. No code change.
